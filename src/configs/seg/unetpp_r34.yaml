@@ -1,0 +1,3 @@
+# UNet++ resnet34 — chỉ khác base ở encoder (ablation: runs/seg/UnetPlusPlus_resnet34_e30)
+segmentation:
+  encoder_name: resnet34

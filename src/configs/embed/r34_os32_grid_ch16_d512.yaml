@@ -1,0 +1,9 @@
+# Như mnv3_os32_grid_ch16 nhưng embedding 512 chiều (bằng kích thước vector grid 16 × 2 × 16)
+embedder:
+  backbone: resnet34
+  output_stride: 32
+  pool: grid
+  cell_channels: 16
+  embed_dim: 512
+  augment:
+    circular_shift: 8

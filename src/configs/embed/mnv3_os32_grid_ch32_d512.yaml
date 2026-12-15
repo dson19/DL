@@ -1,0 +1,9 @@
+# Như mnv3_os32_grid_ch16_d512 nhưng Conv 1×1 32 kênh mỗi ô: vector 1024 chiều trước Linear
+embedder:
+  backbone: mobilenetv3_large_100
+  output_stride: 32
+  pool: grid
+  cell_channels: 32
+  embed_dim: 512
+  augment:
+    circular_shift: 8

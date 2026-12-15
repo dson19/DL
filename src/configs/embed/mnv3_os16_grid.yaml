@@ -1,0 +1,10 @@
+# (ghi rõ mọi giá trị khác cấu hình chốt trong base.yaml — base đã đổi sang MobileNetV3 grid OS32 512 chiều)
+# MobileNetV3-Large OS16, giữ vị trí 4 × 32 ô, augment xoay ±8
+embedder:
+  output_stride: 16
+  cell_channels: 64
+  embed_dim: 256
+  backbone: mobilenetv3_large_100
+  pool: grid
+  augment:
+    circular_shift: 8

@@ -1,0 +1,8 @@
+data
+src/runs
+src/demo
+src/models/**/*.pth
+src/models/**/*.pt
+report
+**/__pycache__
+.git

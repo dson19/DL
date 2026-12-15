@@ -1,0 +1,206 @@
+# Base config v2 — mọi đường dẫn tương đối tính từ thư mục v2/
+# Mỗi lần train, config đầy đủ được lưu vào runs/<tên>/config.yaml (iris/config.py: save_config)
+
+seed: 42
+
+# ---------------------------------------------------------------------------
+# Dữ liệu
+# ---------------------------------------------------------------------------
+data:
+  # Ảnh gốc, chỉ đọc — cấu trúc <subject>/<eye L|R>/<file>.jpg
+  # Mã người = 5 ký tự đầu tên file (mã CASIA, duy nhất giữa 2 bộ): S1xxx = Interval, S5xxx = Thousand
+  #   vd S1001L01.jpg → subject S1001, class S1001_L
+  datasets:
+    interval:
+      root: ../data/v1/raw/casia_interval       # dùng chung ảnh gốc của v1 — 249 người (001–249), 2639 ảnh 320×280
+    thousand:
+      root: ../data/v2/raw/casia_thousand       # scripts/download_dataset.py — 1000 người (000–999), 20000 ảnh 640×480
+  image_ext: .jpg
+  # Dữ liệu ở GR1/data/v2/ (gitignored):
+  #   raw/ (ảnh gốc, chỉ đọc) → CLAHE (tính trực tiếp, ~1 ms/ảnh, không lưu) → [segment + fit + rubber sheet] → processed/<cách segment>/ (đưa vào IrisCode / embedder)
+  metadata: ../data/v2/metadata.csv    # split cố định từ v2 cũ — đừng chạy make_metadata đè lên
+  processed_dir: ../data/v2/processed/unet3_bisect  # dải normalized + noise mask (.npz), U-Net 3 lớp + fit trung trực — đổi cách segment / fit thì đổi thư mục
+
+# ---------------------------------------------------------------------------
+# Chia tập — theo NGƯỜI (subject), không theo ảnh
+# ---------------------------------------------------------------------------
+split:
+  thousand:                      # số người mỗi tập (tổng 1000)
+    train: 700
+    val: 100
+    test: 200                    # test lớn → FNIR@FPIR=1% có ~30 lỗi, đủ tin cậy
+  interval:                      # camera lạ — KHÔNG train, toàn bộ 249 người → test
+    v1_seed: 42                  # tái tạo split v1 (shuffle subject đã sort) để đánh dấu tập con test v1
+    v1_train_subjects: 200       # 200 đầu = train v1; 49 sau = test v1 → cột v1_test (so trực tiếp với v1)
+                                 # không tách người lạ → FPIR bằng leave-one-out như v1
+  gallery_per_eye:               # lúc ĐÁNH GIÁ: N ảnh đầu mỗi mắt → gallery, còn lại → probe (harness gán, không lưu trong metadata)
+    thousand: 5                  # 10 ảnh/mắt → 5 gallery + 5 probe (val: gallery 2 → 5, fusion 6.25 → 3.29% với cùng probe)
+    interval: 2                  # 2–10 ảnh/mắt: gallery 5 làm 109/395 mắt mất hết probe → giữ 2 (như v1)
+
+# ---------------------------------------------------------------------------
+# Preprocess + segmentation
+# ---------------------------------------------------------------------------
+preprocess:
+  clahe_clip: 2                
+  clahe_tile: 8
+  specular_threshold: 240        # pixel ≥ ngưỡng → đốm phản xạ → đưa vào noise mask
+
+old_unet:                        # U-Net amodal của v2 cũ — chỉ dùng để lấy pupil cho nhãn UFPR (ảnh lỗ pupil hở)
+  checkpoint: models/amodal/unet_amodal.pth
+  arch: Unet                     # PHẢI khớp checkpoint
+  encoder_name: resnet34
+  in_channels: 1                 # ảnh xám
+  num_classes: 6                 # PHẢI khớp checkpoint: 4 softmax (0 nền, 1 iris, 2 pupil, 3 lông mi) + 2 sigmoid (đĩa pupil, đĩa iris)
+  softmax_classes: 4             # predict chỉ softmax 4 kênh đầu (kênh 4–5 là đĩa amodal, bỏ); block không có key này → softmax toàn bộ num_classes
+
+segmentation:                    # U-Net 3 lớp — train trên nhãn UFPR 3 lớp
+  checkpoint: models/seg/unetpp_mbv2.pth   # = runs/seg/UnetPlusPlus_mobilenet_v2_e30/best.pth (30 epoch, best epoch 25) — tải từ GitHub Release
+  arch: UnetPlusPlus             # tên class trong smp: UnetPlusPlus (chọn: test IoU iris 0.932 / pupil 0.969) | Unet (configs/seg/unet_mbv2.yaml: 0.928 / 0.968, nhanh hơn 3.8 ms/ảnh)
+  encoder_name: mobilenet_v2     # mobilenet_v2 (chọn: test IoU iris 0.932 / pupil 0.969 ≈ resnet34 0.932 / 0.970, nhẹ ~4×)
+                                 # | resnet34 (configs/seg/unetpp_r34.yaml)
+  encoder_weights: imagenet      # pretrain lúc train; lúc load checkpoint thì truyền None
+  in_channels: 1
+  num_classes: 3                 # 0 nền (gồm lông mi/mí), 1 iris, 2 pupil
+  augment:                       # CHỈ lúc train — áp lên ẢNH GỐC + mask, xong mới CLAHE → chuẩn hoá (iris/segment/dataset.py)
+                                 # Tên khoá = tên class albumentations, tham số = đúng tham số của class đó (bản 2.x),
+                                 # mọi khoảng ghi rõ [min, max] — albumentations hiểu SỐ ĐƠN khác nhau tuỳ class
+                                 # (Affine: rotate=10 → luôn xoay đúng 10°). Thứ tự trong file = thứ tự áp dụng.
+    Affine:                      # hình học: ảnh và mask cùng biến đổi (mask nội suy nearest, viền điền 0 = nền — mặc định)
+      translate_percent: [-0.05, 0.05]   # dịch ±5% mỗi chiều — mắt lệch khỏi tâm khung
+      scale: [0.9, 1.1]                  # gần / xa camera
+      rotate: [-10, 10]                  # độ — đầu hơi nghiêng
+      keep_ratio: true                   # ĐỪNG tắt: false → scale ngang/dọc riêng → pupil tròn bị kéo thành elip
+      p: 0.5
+    RandomBrightnessContrast:    # chỉ ảnh: ảnh × α + β·255, α ∈ 1 + contrast_limit, β ∈ brightness_limit
+      brightness_limit: [-0.2, 0.2]
+      contrast_limit: [-0.2, 0.2]
+      p: 0.5
+    RandomGamma:                 # chỉ ảnh: 255·(x/255)^γ, γ = gamma_limit/100 → 0.8–1.2 (vùng tối đổi nhiều hơn vùng sáng — camera khác)
+      gamma_limit: [80, 120]
+      p: 0.3
+    GaussianBlur:                # chỉ ảnh: lệch nét / camera kém nét hơn
+      sigma_limit: [0.3, 1.0]            # mặc định (0.5, 3.0) quá mờ, mất vân và mép pupil
+      p: 0.2
+                                 # không lật ngang: Thousand đã có đủ mắt trái/phải → không thêm gì
+  train:                         # đo trên RTX 3060 12 GB, ảnh 480×640, AMP, batch 8:
+                                 #   UNet++ r34 5.2 GB ~46 s/epoch · UNet++ mbv2 3.8 GB ~23 s · Unet r34 2.5 GB ~20 s
+    epochs: 30                   # mỗi epoch chấm val, giữ best.pth theo `score` (dưới)
+                                 # (60 epoch UNet++ mbv2: mIoU val phẳng từ ~epoch 10, val loss thấp nhất epoch 19 → 60 thừa)
+                                 # chạy trọn chu kỳ cosine (r34 patience 10 dừng ở epoch 18 khi lr còn 1.85e-4)
+    select_pupil_min: 0.96       # chọn checkpoint theo score = IoU iris − max(0, 0.96 − IoU pupil):
+                                 # iris mới là thứ cần cho feature; pupil chỉ cần đủ tốt để fit → ≥ 0.96 coi như đạt
+                                 # (val pupil bão hoà ~0.96–0.967), thấp hơn thì trừ đúng phần thiếu
+    batch_size: 8                # batch 4 / 8 / 12 cùng tốc độ epoch → 8: còn dư bộ nhớ, BatchNorm ổn định hơn 4
+    num_workers: 2               # tiến trình phụ chuẩn bị batch song song GPU (0 = tiến trình chính tự làm, GPU chờ ~20 ms/bước);
+                                 # 1 batch ~20 ms ≪ 1 bước GPU ~250 ms → 2 là dư, ít RAM hơn 4
+    lr: 3.0e-4                   # AdamW, cosine giảm về 0 ở epoch cuối, không warmup
+    weight_decay: 1.0e-4
+    amp: true                    # float16 — nhanh hơn, ít bộ nhớ hơn
+    loss: {ce: 1.0, dice: 1.0}   # CE (từng pixel) + Dice (bù lớp nhỏ: pupil ~3% ảnh)
+  runs_dir: runs/seg             # runs/seg/<tên>/: config.yaml, best.pth, log.csv, metrics.json — không ghi đè
+
+segment_labels:                  # nhãn 3 lớp sinh từ mask UFPR (scripts/make_segment_labels.py)
+  ufpr_masks_dir: ../data/v2/raw/ufpr_annotations/CASIA-Iris-Thousand-v4   # 1000 ảnh S5000–S5049, .bmp 0/255 (255 = iris)
+  labels_dir: ../data/v2/segment_labels/3class                              # <stem>.png (0/1/2) + manifest.csv
+  min_pupil_px: 500              # lỗ nhỏ hơn → đốm phản xạ/khe lông mi trong iris, không phải pupil
+  pupil_overrides: ../data/v2/segment_labels/pupil_overrides.csv   # sửa tay (scripts/fix_pupil.py): elip / drop — nằm NGOÀI labels_dir, sinh lại nhãn không mất
+
+# ---------------------------------------------------------------------------
+# Localization (fit 2 đường tròn) + normalization — iris/localize.py, iris/normalize.py
+# ---------------------------------------------------------------------------
+fit:                             # mask 3 lớp → đường tròn pupil + iris; dùng CHUNG cho nhãn và dự đoán
+  arc_deg: 10                    # iris: chỉ 2 cung ngang ±10° (trái, phải), lấy 2 đầu dây cung cho trung trực — ±5° cho vòng gần như trùng
+                                 # (lệch tâm median 0.13 px), d′ không hơn; ±15° / ±20° chạm mí nhiều hơn, FTE tăng
+  ray_step: 0.5                  # px — bước lấy mẫu trên tia từ tâm pupil
+  mad_k: 3                       # loại ngoại lai: lệch > 3 × 1.4826 × MAD (≈ 3σ nếu nhiễu chuẩn)
+  min_points: 20                 # tối thiểu: điểm biên pupil–iris
+  min_arc_points: 8              # tối thiểu: điểm mỗi cung iris sau loại ngoại lai (±10° = 21 tia mỗi cung)
+
+qc:                              # kiểm tra sau fit — trượt → ok=False (FTE), không normalize
+  max_residual_px: 4             # chỉ pupil: trung bình |khoảng cách − r| của điểm giữ lại
+                                 # iris không dùng residual: điểm bị mí cắt làm residual cao dù vòng vẫn đúng → dùng max_spill
+  ratio_min: 0.15                # r_pupil / r_iris
+  ratio_max: 0.75
+  max_center_offset: 0.3         # |tâm pupil − tâm iris| / r_iris (0.2 loại nhầm mắt pupil lệch tâm thật, vd S5043L*: 0.21–0.23)
+  max_spill: 0.2                 # tỉ lệ pixel iris nằm ngoài vòng iris — duyệt tay trên ảnh: 0.1 loại cả ảnh vòng đúng (S5780R07 0.12),
+                                 # 0.2 giữ các ảnh đó, vẫn loại ảnh vòng lệch rõ (S5162L07 0.67, S5559R00 0.38)
+  min_valid_iris: 0.4            # tỉ lệ ảnh normalized không phải noise — 0.5 loại nhiều mắt hẹp vòng vẫn đúng (0.40–0.50: 358 ảnh)
+
+normalize:                       # Daugman rubber sheet giữa 2 đường tròn (không đồng tâm) → processed_dir/<stem>.npz
+  height: 64
+  widths: [256, 512]             # 256 → IrisCode, 512 → embedder (khoá img256/noise256, img512/noise512)
+                                 # ảnh lấy mẫu từ ảnh GỐC; noise = không phải iris | ngoài ảnh | ≥ specular_threshold
+
+# ---------------------------------------------------------------------------
+# Embedder — iris/embedder/. Mặc định = cấu hình chốt (ablation trên val, 3 seed): MobileNetV3 grid 16 kênh OS32, 512 chiều, xoay ±8
+# (cấu hình cũ của v2 — ResNet34 OS16 GAP 256 chiều — và các ablation ghi rõ trong configs/embed/)
+# ---------------------------------------------------------------------------
+embedder:
+  backbone: mobilenetv3_large_100  # tên model timm: resnet34 | efficientnet_b0 | mobilenetv3_large_100 (ablation: configs/embed/)
+  output_stride: 32              # 16 hoặc 32 — feature map với đầu vào 64×576 (sau circular pad): OS16 4×36, OS32 2×18
+  pretrained: true               # ImageNet — kênh ảnh = trung bình RGB của conv đầu (adapt_first_conv)
+  in_channels: 1                 # 1: chỉ ảnh | 2: ảnh + noise mask (--in-channels 2: không giúp)
+  input_norm: fixed              # fixed: (x/255 − 0.5)/0.5, như ArcIris — giống nhau cho MỌI model | zscore: chuẩn hoá z từng ảnh (v2 cũ)
+  mask_noise: false              # vùng noise = 0 — chỉ dùng với zscore (với fixed làm hỏng khi đổi camera)
+  arciris_weights: models/arciris/ResNet100_154000.pt  # trọng số ArcIris gốc (backbone: arciris_iresnet100, pretrained: true)
+  mask_init: zero                # khởi tạo kênh mask ở conv đầu: zero | xavier
+  embed_dim: 512                 # = kích thước vector grid 16 × 2 × 16; lớn hơn không thêm thông tin
+  pool: grid                     # gap: gộp hết | grid: Conv 1×1 từng ô, giữ vị trí (ablation: gộp theo r, giữ θ — ngang grid, đã bỏ)
+  cell_channels: 16              # pool grid: Conv 1×1 giảm kênh mỗi ô (960 → 16) trước khi nối các ô vào Linear
+  circular_pad: 32               # px mỗi bên, chỉ theo chiều ngang, 1 lần ở đầu vào: 512 → 576 (θ = 0 và 2π liền nhau)
+  height: 64                     # phải bằng normalize.height
+  width: 512                     # đọc img512 / noise512 trong .npz
+  min_valid: 0.4                 # chỉ train trên ảnh ok và valid ≥ ngưỡng — lọc qua report.csv, không cần normalize lại
+                                 # (0.5 để so cùng seed với 0.4: nhóm 0.40–0.50 có 261 ảnh train)
+  arcface:
+    margin: 0.5
+    scale: 64.0
+  augment:                       # CHỈ lúc train, áp lên dải normalized + noise mask
+    circular_shift: 8            # ±px dịch VÒNG theo θ (1 px ≈ 0.7°) — mô phỏng xoay đầu
+    vertical_shift: 0.05         # tỉ lệ chiều cao
+    vertical_scale: 0.05         # co giãn theo bán kính, phần thiếu = noise
+    eyelid_occlusion_p: 0.3      # xác suất thêm mí giả, đánh dấu noise
+    glasses_p: 0.0               # xác suất thêm kính giả (màng, vệt phản xạ mờ, gọng), KHÔNG đánh dấu noise
+    blur_p: 0.3
+    brightness_contrast: 0.2
+  train:
+    datasets: [thousand]         # Interval chỉ để test (camera lạ)
+    epochs: 30                   # đủ để so các model, không dừng sớm; last.pth để train tiếp (--resume)
+    batch_size: 128
+    num_workers: 3
+    lr: 1.0e-4                   # AdamW; warmup tuyến tính rồi cosine theo iteration
+    head_lr_mult: 10.0           # LR head ArcFace = lr × hệ số này
+    weight_decay: 5.0e-4
+    warmup_epochs: 3
+    head_init: random            # random (xavier) | class_mean: W = embedding trung bình từng lớp của model lúc đầu (fine-tune ArcIris)
+    amp: true                    # ArcFace luôn tính fp32
+    eval_every: 2                # tính EER, Rank-1 trên Thousand val mỗi N epoch, giữ best.pth theo EER nhỏ nhất
+  runs_dir: runs/embed           # runs/embed/<tên>/: config.yaml, best.pth, log.csv, metrics.json — không ghi đè
+
+# ---------------------------------------------------------------------------
+# Đánh giá — iris/eval/ (harness giữ nguyên từ v2 cũ → so số trực tiếp)
+# ---------------------------------------------------------------------------
+eval:
+  shifts: [0]                    # dịch vòng lúc so khớp, vd [-16, -8, 0, 8, 16] — không giúp trên val
+  shift_reduce: max              # max | mean
+  far_targets: [1.0e-3, 1.0e-4]  # báo TAR@FAR (1:1)
+
+iriscode:                        # baseline + fusion (iris/classic/iriscode.py) — tham số chọn ở v2 cũ (λ theo d′ trên val)
+  wavelength: 24
+  sigma_on_f: 0.5
+  shifts: 10                     # ±10 cột trên 256 (±14°)
+  specular: 235                  # pixel > ngưỡng → noise
+  width: 256                     # đọc img256 / noise256 trong .npz
+
+fusion:                          # điểm = w · z(embedder) + (1 − w) · z(IrisCode); z = chuẩn hoá theo điểm impostor của val
+  weight: 0.5                    # val: FNIR@FPIR1% trơn theo w, đáy ở 0.5
+
+harness:
+  n_splits: 10                   # chia 3:1 theo người, mỗi lần một nhóm người lạ khác
+  bootstrap: 200                 # mẫu bootstrap theo người / lần chia
+  fpir_targets: [0.05, 0.01]
+  strangers:                     # số người lạ mỗi lần chia (≈ 1/4)
+    thousand_val: 25
+    thousand_test: 50
+    interval: 62                 # 249 người
+    interval_v1: 13              # 49 người test v1

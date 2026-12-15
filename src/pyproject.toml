@@ -1,0 +1,18 @@
+# Cài package `iris` ở chế độ editable → `import iris` dùng được từ mọi nơi (script, notebook, pytest)
+#   pip install -e v2
+# Thư viện phụ thuộc: xem requirements.txt ở gốc repo
+
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "iris-v2"
+version = "0.1.0"
+requires-python = ">=3.10"
+
+[tool.setuptools.packages.find]
+include = ["iris*"]
+
+[project.optional-dependencies]
+demo = ["gradio>=4"]

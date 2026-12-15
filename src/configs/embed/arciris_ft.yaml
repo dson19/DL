@@ -1,0 +1,16 @@
+# ArcIris (iResNet-100, CVRL) fine-tune trên Thousand train — embedder của hệ thống cuối.
+# Đầu vào giống mọi model (input_norm fixed, không che noise). Cần trọng số gốc ở embedder.arciris_weights.
+# python scripts/train_embedder.py --config configs/embed/arciris_ft.yaml --name arciris_ft
+embedder:
+  backbone: arciris_iresnet100
+  pretrained: true
+  embed_dim: 512
+  circular_pad: 0
+  train:
+    epochs: 30
+    batch_size: 32               # 64 hết VRAM 12 GB
+    lr: 5.0e-5
+    head_lr_mult: 20.0           # head 1e-3
+    warmup_epochs: 1
+    eval_every: 1
+    head_init: class_mean

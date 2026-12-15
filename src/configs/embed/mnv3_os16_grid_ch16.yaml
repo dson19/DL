@@ -1,0 +1,10 @@
+# (ghi rõ mọi giá trị khác cấu hình chốt trong base.yaml — base đã đổi sang MobileNetV3 grid OS32 512 chiều)
+# Như mnv3_os16_grid nhưng 16 kênh mỗi ô: vector vào Linear 16 × 4 × 32 = 2048
+embedder:
+  output_stride: 16
+  embed_dim: 256
+  backbone: mobilenetv3_large_100
+  pool: grid
+  cell_channels: 16
+  augment:
+    circular_shift: 8

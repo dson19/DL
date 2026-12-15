@@ -1,0 +1,69 @@
+gallery:
+  n_subjects: 30
+  n_interval: 10
+  seed: 0
+samples:
+- case: genuine
+  label: 'ACCEPT: đúng người S5388_R'
+  path: ../data/v2/raw/casia_thousand/388/R/S5388R09.jpg
+  expect: accept
+  identity: S5388_R
+- case: genuine
+  label: 'ACCEPT: đúng người S5156_L'
+  path: ../data/v2/raw/casia_thousand/156/L/S5156L09.jpg
+  expect: accept
+  identity: S5156_L
+- case: genuine
+  label: 'ACCEPT: đúng người S5003_L'
+  path: ../data/v2/raw/casia_thousand/003/L/S5003L08.jpg
+  expect: accept
+  identity: S5003_L
+- case: genuine
+  label: 'ACCEPT: đúng người S5044_L'
+  path: ../data/v2/raw/casia_thousand/044/L/S5044L09.jpg
+  expect: accept
+  identity: S5044_L
+- case: stranger
+  label: 'REJECT: người lạ (chưa đăng ký)'
+  path: ../data/v2/raw/casia_thousand/389/L/S5389L09.jpg
+  expect: reject
+- case: stranger
+  label: 'REJECT: người lạ (chưa đăng ký)'
+  path: ../data/v2/raw/casia_thousand/114/L/S5114L07.jpg
+  expect: reject
+- case: stranger
+  label: 'REJECT: người lạ (chưa đăng ký)'
+  path: ../data/v2/raw/casia_thousand/994/R/S5994R07.jpg
+  expect: reject
+- case: known_error
+  label: 'Lỗi đã biết: đúng người S5643_L nhưng bị từ chối (thường do kính / mí che)'
+  path: ../data/v2/raw/casia_thousand/643/L/S5643L08.jpg
+  expect: reject
+  identity: S5643_L
+- case: known_error
+  label: 'Lỗi đã biết: đúng người S5252_R nhưng bị từ chối (thường do kính / mí che)'
+  path: ../data/v2/raw/casia_thousand/252/R/S5252R07.jpg
+  expect: reject
+  identity: S5252_R
+- case: qc_fail
+  label: Trượt QC (iris_arc) → FTE
+  path: ../data/v2/raw/casia_thousand/071/L/S5071L05.jpg
+  expect: fail
+- case: interval
+  label: 'ACCEPT: Interval (camera khác) S1019_R'
+  path: ../data/v1/raw/casia_interval/019/R/S1019R13.jpg
+  expect: accept
+  identity: S1019_R
+- case: interval
+  label: 'ACCEPT: Interval (camera khác) S1066_R'
+  path: ../data/v1/raw/casia_interval/066/R/S1066R04.jpg
+  expect: accept
+  identity: S1066_R
+enroll:
+  name: S5551_L
+  images:
+  - ../data/v2/raw/casia_thousand/551/L/S5551L00.jpg
+  - ../data/v2/raw/casia_thousand/551/L/S5551L01.jpg
+  - ../data/v2/raw/casia_thousand/551/L/S5551L02.jpg
+enroll_probe:
+- ../data/v2/raw/casia_thousand/551/L/S5551L05.jpg

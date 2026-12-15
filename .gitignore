@@ -1,0 +1,31 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+.venv/
+venv/
+.ipynb_checkpoints/
+
+# Dữ liệu CASIA: KHÔNG đẩy lên (giấy phép CASIA cấm phân phối lại) — data/ là symlink tới thư mục dữ liệu cục bộ
+/data
+
+# Kết quả train (lớn) — chỉ giữ code; trọng số dùng cho demo đặt ở GitHub Release
+src/runs/
+src/demo/
+*.pth
+*.pt
+*.npz
+
+# LaTeX
+report/build/
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+.pytest_cache/

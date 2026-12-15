@@ -1,0 +1,172 @@
+seed: 42
+data:
+  datasets:
+    interval:
+      root: ../data/v1/raw/casia_interval
+    thousand:
+      root: ../data/v2/raw/casia_thousand
+  image_ext: .jpg
+  metadata: ../data/v2/metadata.csv
+  processed_dir: ../data/v2/processed/unet3_bisect
+split:
+  thousand:
+    train: 700
+    val: 100
+    test: 200
+  interval:
+    v1_seed: 42
+    v1_train_subjects: 200
+  gallery_per_eye:
+    thousand: 5
+    interval: 2
+preprocess:
+  clahe_clip: 2
+  clahe_tile: 8
+  specular_threshold: 240
+old_unet:
+  checkpoint: models/amodal/unet_amodal.pth
+  arch: Unet
+  encoder_name: resnet34
+  in_channels: 1
+  num_classes: 6
+  softmax_classes: 4
+segmentation:
+  checkpoint: models/seg/unetpp_mbv2.pth
+  arch: UnetPlusPlus
+  encoder_name: mobilenet_v2
+  encoder_weights: imagenet
+  in_channels: 1
+  num_classes: 3
+  augment:
+    Affine:
+      translate_percent:
+      - -0.05
+      - 0.05
+      scale:
+      - 0.9
+      - 1.1
+      rotate:
+      - -10
+      - 10
+      keep_ratio: true
+      p: 0.5
+    RandomBrightnessContrast:
+      brightness_limit:
+      - -0.2
+      - 0.2
+      contrast_limit:
+      - -0.2
+      - 0.2
+      p: 0.5
+    RandomGamma:
+      gamma_limit:
+      - 80
+      - 120
+      p: 0.3
+    GaussianBlur:
+      sigma_limit:
+      - 0.3
+      - 1.0
+      p: 0.2
+  train:
+    epochs: 30
+    select_pupil_min: 0.96
+    batch_size: 8
+    num_workers: 2
+    lr: 0.0003
+    weight_decay: 0.0001
+    amp: true
+    loss:
+      ce: 1.0
+      dice: 1.0
+  runs_dir: runs/seg
+segment_labels:
+  ufpr_masks_dir: ../data/v2/raw/ufpr_annotations/CASIA-Iris-Thousand-v4
+  labels_dir: ../data/v2/segment_labels/3class
+  min_pupil_px: 500
+  pupil_overrides: ../data/v2/segment_labels/pupil_overrides.csv
+fit:
+  arc_deg: 10
+  ray_step: 0.5
+  mad_k: 3
+  min_points: 20
+  min_arc_points: 8
+qc:
+  max_residual_px: 4
+  ratio_min: 0.15
+  ratio_max: 0.75
+  max_center_offset: 0.3
+  max_spill: 0.2
+  min_valid_iris: 0.4
+normalize:
+  height: 64
+  widths:
+  - 256
+  - 512
+embedder:
+  backbone: arciris_iresnet100
+  output_stride: 32
+  pretrained: true
+  in_channels: 1
+  input_norm: fixed
+  mask_noise: false
+  arciris_weights: models/arciris/ResNet100_154000.pt
+  mask_init: zero
+  embed_dim: 512
+  pool: grid
+  cell_channels: 16
+  circular_pad: 0
+  height: 64
+  width: 512
+  min_valid: 0.4
+  arcface:
+    margin: 0.5
+    scale: 64.0
+  augment:
+    circular_shift: 8
+    vertical_shift: 0.05
+    vertical_scale: 0.05
+    eyelid_occlusion_p: 0.3
+    glasses_p: 0.0
+    blur_p: 0.3
+    brightness_contrast: 0.2
+  train:
+    datasets:
+    - thousand
+    epochs: 30
+    batch_size: 32
+    num_workers: 3
+    lr: 5.0e-05
+    head_lr_mult: 20.0
+    weight_decay: 0.0005
+    warmup_epochs: 1
+    head_init: class_mean
+    amp: true
+    eval_every: 1
+  runs_dir: runs/embed
+eval:
+  shifts:
+  - 0
+  shift_reduce: max
+  far_targets:
+  - 0.001
+  - 0.0001
+iriscode:
+  wavelength: 24
+  sigma_on_f: 0.5
+  shifts: 10
+  specular: 235
+  width: 256
+fusion:
+  weight: 0.5
+harness:
+  n_splits: 10
+  bootstrap: 200
+  fpir_targets:
+  - 0.05
+  - 0.01
+  strangers:
+    thousand_val: 25
+    thousand_test: 50
+    interval: 62
+    interval_v1: 13
