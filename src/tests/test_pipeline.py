@@ -383,8 +383,10 @@ def test_anh_mau_ton_tai_va_du_loai(samples):
     for x in samples["samples"] + [{"path": p} for p in samples["enroll"]["images"] + samples["enroll_probe"]]:
         if not resolve(x["path"]).exists():
             pytest.skip(f"thiếu ảnh dữ liệu: {x['path']}")                       # dữ liệu CASIA không nằm trong repo
-    assert {"genuine", "stranger", "qc_fail", "interval"} <= set(cases)
-    assert cases.count("genuine") >= 4 and cases.count("stranger") >= 3 and cases.count("interval") >= 2
+    assert {"genuine", "stranger", "qc_fail"} <= set(cases)
+    assert cases.count("genuine") >= 4 and cases.count("stranger") >= 3
+    if samples["gallery"].get("n_interval", 0) > 0:                               # repo DL mặc định không đăng ký Interval
+        assert cases.count("interval") >= 2
     assert len({x["path"] for x in samples["samples"]}) == len(cases)            # không trùng ảnh
     assert not any(str(resolve(x["path"])).startswith(str(resolve("."))) for x in samples["samples"])   # ảnh không nằm trong repo v2/
 

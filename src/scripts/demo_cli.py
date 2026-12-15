@@ -23,7 +23,7 @@ if __name__ == "__main__":
     sub = ap.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("build-gallery", help="đăng ký N người của Thousand test")
     b.add_argument("--subjects", type=int, default=30)
-    b.add_argument("--interval", type=int, default=10, help="số người Interval đăng ký thêm (camera khác)")
+    b.add_argument("--interval", type=int, default=0, help="số người Interval đăng ký thêm (camera khác; mặc định 0 — cần ảnh CASIA-Interval)")
     b.add_argument("--seed", type=int, default=0)
     i = sub.add_parser("identify", help="nhận dạng 1 ảnh")
     i.add_argument("image")

@@ -3,7 +3,7 @@ Demo Gradio một trang theo đúng luồng: 1) tạo gallery → 2) chọn ản
 (CLAHE, segmentation, fit, QC, normalize, đặc trưng, so khớp) và quyết định so với nhãn thật.
 
 Chạy: cd v2 && python scripts/demo.py [--port 7860] [--share]        (cần: pip install -e ".[demo]" hoặc pip install gradio)
-Gallery demo = Thousand TEST (30 người × 2 mắt × 5 ảnh) + 10 người Interval; người còn lại là người lạ để thử.
+Gallery demo = Thousand TEST (30 người × 2 mắt × 5 ảnh); người còn lại là người lạ để thử. Chỉ cần ảnh CASIA-Iris-Thousand.
 """
 
 import sys
@@ -22,7 +22,7 @@ from iris.pipeline import (DEMO_GALLERY, IrisSystem, build_demo_gallery, describ
 
 SYS = None          # nạp 1 lần trong main()
 SCOPES = {"Người đã đăng ký": "enrolled", "Người lạ": "strangers"}
-SETS = {"Thousand + Interval": "any", "Thousand": "thousand", "Interval": "interval"}
+SETS = {"Thousand": "thousand"}
 
 
 def summary():
@@ -196,7 +196,7 @@ def ui():
         info = gr.Markdown(summary())
         with gr.Row():
             n = gr.Slider(5, 100, 30, step=1, label="Số người Thousand test đăng ký (2 mắt × 5 ảnh)")
-            n_iv = gr.Slider(0, 50, 10, step=1, label="Số người Interval đăng ký (2 ảnh / mắt)")
+            n_iv = gr.Slider(0, 50, 0, step=1, label="Số người Interval đăng ký (2 ảnh / mắt)", visible=False)   # repo DL không dùng Interval
         live = gr.Checkbox(label="Chạy lại toàn bộ pipeline cho ảnh gallery (chậm)", value=False,
                            info="Mặc định lấy dải normalized đã có trong processed/ (khớp từng bit với chạy lại); ảnh tải lên và ảnh thử luôn chạy trực tiếp")
         with gr.Row():
@@ -219,7 +219,7 @@ def ui():
                 with gr.Column():
                     gr.Markdown("**Ảnh ngẫu nhiên** từ split test, không bao giờ là ảnh trong gallery")
                     scope = gr.Radio(list(SCOPES), value="Người đã đăng ký", label="Lấy từ")
-                    ds = gr.Radio(list(SETS), value="Thousand + Interval", label="Bộ dữ liệu")
+                    ds = gr.Radio(list(SETS), value="Thousand", label="Bộ dữ liệu", visible=False)
                     rb = gr.Button("Ảnh test ngẫu nhiên")
                     gr.Markdown("**Hoặc chọn ảnh test cụ thể** theo tên file")
                     stem_dd = gr.Dropdown(eval_pool(SYS).stem.tolist(), label="Tên ảnh (gõ để tìm)", value=None, filterable=True)

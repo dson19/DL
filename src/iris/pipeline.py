@@ -521,7 +521,7 @@ DEMO_GALLERY = f"{DEMO_DIR}/gallery_thousand_test.npz"
 DEMO_SAMPLES = "configs/demo_samples.yaml"      # ảnh mẫu bấm thử (chỉ ghi đường dẫn, không chép ảnh CASIA vào repo)
 
 
-def build_demo_gallery(system: IrisSystem, n_subjects=30, seed=0, n_interval=10, progress=None, out=DEMO_GALLERY, use_cache=True):
+def build_demo_gallery(system: IrisSystem, n_subjects=30, seed=0, n_interval=0, progress=None, out=DEMO_GALLERY, use_cache=True):
     """Đăng ký n_subjects người ngẫu nhiên của Thousand TEST + n_interval người Interval (mỗi mắt 1 danh tính 'S5xxx_L');
     người Thousand còn lại là người lạ. → dict đường dẫn ảnh probe để thử. Lưu gallery vào `out` (None = không lưu)."""
     from iris.eval.protocol import eval_items, load_metadata

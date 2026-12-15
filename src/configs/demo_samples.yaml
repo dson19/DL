@@ -1,6 +1,6 @@
 gallery:
   n_subjects: 30
-  n_interval: 10
+  n_interval: 0
   seed: 0
 samples:
 - case: genuine
@@ -35,35 +35,15 @@ samples:
   label: 'REJECT: người lạ (chưa đăng ký)'
   path: ../data/v2/raw/casia_thousand/994/R/S5994R07.jpg
   expect: reject
-- case: known_error
-  label: 'Lỗi đã biết: đúng người S5643_L nhưng bị từ chối (thường do kính / mí che)'
-  path: ../data/v2/raw/casia_thousand/643/L/S5643L08.jpg
-  expect: reject
-  identity: S5643_L
-- case: known_error
-  label: 'Lỗi đã biết: đúng người S5252_R nhưng bị từ chối (thường do kính / mí che)'
-  path: ../data/v2/raw/casia_thousand/252/R/S5252R07.jpg
-  expect: reject
-  identity: S5252_R
 - case: qc_fail
   label: Trượt QC (iris_arc) → FTE
   path: ../data/v2/raw/casia_thousand/071/L/S5071L05.jpg
   expect: fail
-- case: interval
-  label: 'ACCEPT: Interval (camera khác) S1019_R'
-  path: ../data/v1/raw/casia_interval/019/R/S1019R13.jpg
-  expect: accept
-  identity: S1019_R
-- case: interval
-  label: 'ACCEPT: Interval (camera khác) S1066_R'
-  path: ../data/v1/raw/casia_interval/066/R/S1066R04.jpg
-  expect: accept
-  identity: S1066_R
 enroll:
-  name: S5551_L
+  name: S5698_L
   images:
-  - ../data/v2/raw/casia_thousand/551/L/S5551L00.jpg
-  - ../data/v2/raw/casia_thousand/551/L/S5551L01.jpg
-  - ../data/v2/raw/casia_thousand/551/L/S5551L02.jpg
+  - ../data/v2/raw/casia_thousand/698/L/S5698L00.jpg
+  - ../data/v2/raw/casia_thousand/698/L/S5698L01.jpg
+  - ../data/v2/raw/casia_thousand/698/L/S5698L02.jpg
 enroll_probe:
-- ../data/v2/raw/casia_thousand/551/L/S5551L05.jpg
+- ../data/v2/raw/casia_thousand/698/L/S5698L05.jpg
