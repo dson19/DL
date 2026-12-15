@@ -1,6 +1,6 @@
 % Báo cáo môn Deep Learning — nhận dạng mống mắt (bản riêng: chỉ Thousand, mọi model cùng đầu vào cố định, không che noise)
-% Viết lại chi tiết từ report.tex; cùng số liệu, cùng hình (figures/, sinh bằng make_figures.py)
-% Biên dịch: pdflatex report_mentor_vi.tex (chạy 2 lần để có mục lục)
+% Hình: figures/, sinh bằng make_figures.py. Số liệu: v2/runs/embed_fixed/dl_report_result.json (_eval_dl.py)
+% Biên dịch: pdflatex report_dl.tex (chạy 2 lần để có mục lục)
 
 \documentclass[11pt,a4paper]{article}
 \usepackage[T5]{fontenc}
@@ -119,15 +119,12 @@ Bộ dữ liệu & Vai trò & Quy mô \\
 \hline
 CASIA-Iris-Thousand & train / val / test & 1000 người, 20\,000 ảnh $640\times480$ \\
 \hline
-CASIA-Iris-Interval & chỉ test (camera khác) & 249 người, 2\,639 ảnh $320\times280$ \\
-\hline
 UFPR annotations & nhãn segmentation & 1000 ảnh Thousand (50 người) \\
 \hline
 \end{tabularx}
 \end{table}
-Thousand là tập chính để train và chọn tham số. Interval được giữ riêng hoàn toàn: không dùng để train, không
-dùng để chọn bất kỳ tham số nào, chỉ để đo xem hệ thống chịu được việc đổi camera (độ phân giải, độ sáng, góc
-chụp khác) đến đâu. UFPR là bộ mask iris do người vẽ cho 1000 ảnh của 50 người Thousand, dùng làm nhãn
+CASIA-Iris-Thousand gồm ảnh hồng ngoại gần của 1000 người, mỗi người 10 ảnh mỗi mắt, chụp bằng cùng một
+camera; đây là tập dùng để train, chọn tham số và báo kết quả. UFPR là bộ mask iris do người vẽ cho 1000 ảnh của 50 người Thousand, dùng làm nhãn
 segmentation.
 
 \Needspace{10\baselineskip}
@@ -148,8 +145,6 @@ Val & Thousand & 100 & 200 & 2\,000 & 25 \\
 \hline
 Test & Thousand & 200 & 400 & 4\,000 & 50 \\
 \hline
-Test (camera khác) & Interval & 249 & 395 & 2\,639 & 62 \\
-\hline
 \end{tabularx}
 \end{table}
 \begin{itemize}
@@ -162,9 +157,8 @@ Test (camera khác) & Interval & 249 & 395 & 2\,639 & 62 \\
 \Needspace{10\baselineskip}
 \subsection{Giao thức đánh giá}
 \begin{itemize}
-  \item \textbf{Gallery và probe.} Thousand có 10 ảnh mỗi mắt: 5 ảnh đầu làm gallery (ảnh đăng ký), 5 ảnh còn
-        lại làm probe (ảnh truy vấn). Interval chỉ lấy 2 ảnh gallery, vì nhiều mắt chỉ có 3--6 ảnh; nếu lấy 5
-        thì 109/395 mắt không còn ảnh probe nào. Điểm của một danh tính là điểm cao nhất giữa probe và các ảnh
+  \item \textbf{Gallery và probe.} Mỗi mắt có 10 ảnh: 5 ảnh đầu làm gallery (ảnh đăng ký), 5 ảnh còn
+        lại làm probe (ảnh truy vấn). Điểm của một danh tính là điểm cao nhất giữa probe và các ảnh
         gallery của danh tính đó.
   \item \textbf{Người lạ.} Mỗi lần đánh giá, chọn ngẫu nhiên khoảng 1/4 số người làm người lạ (loại khỏi
         gallery, ảnh của họ chỉ dùng làm probe), lặp 10 lần với các nhóm người lạ khác nhau rồi lấy trung bình.
@@ -173,7 +167,7 @@ Test (camera khác) & Interval & 249 & 395 & 2\,639 & 62 \\
   \item \textbf{Ảnh trượt kiểm tra chất lượng (QC).} Ảnh gallery trượt QC bị bỏ (mắt không còn ảnh gallery
         nào thì tính là không đăng ký được, FTE); ảnh probe trượt QC tính là bị từ chối, tức được tính vào FNIR
         chứ không bị loại khỏi phép đo.
-  \item \textbf{Chọn trên val.} Mọi lựa chọn thiết kế (kể cả chọn embedder và lịch fine-tune ArcIris) đều dựa
+  \item \textbf{Chọn trên val.} Mọi lựa chọn thiết kế (cấu hình embedder, lịch fine-tune, checkpoint) đều dựa
         trên Thousand val; tập test chỉ dùng để báo kết quả.
 \end{itemize}
 
@@ -446,15 +440,16 @@ iris ($t = 1$). Cụ thể:
         suy song tuyến tính; điểm rơi ra ngoài ảnh nhận giá trị 0.
   \item \textbf{Mask noise:} lấy mẫu mask segmentation tại cùng lưới bằng nội suy lân cận gần nhất. Một điểm là noise
         nếu nó không thuộc lớp iris (rơi vào mí, lông mi, pupil hoặc nền), nằm ngoài ảnh, hoặc là đốm phản xạ (độ
-        sáng $\ge 240$). Cả embedder và IrisCode đều bỏ qua các điểm noise.
+        sáng $\ge 240$). IrisCode bỏ qua các điểm noise khi so khớp; embedder nhận nguyên dải, không che noise
+        (mục~\ref{sec:input}).
   \item \textbf{Tỉ lệ vùng dùng được} $= 1 - (\text{tỉ lệ điểm noise})$ trên dải $64\times512$; dưới 0.4 thì trượt
         QC.
 \end{enumerate}
 \begin{itemize}
   \item Mỗi ảnh được normalize ở hai độ rộng: $64\times512$ cho embedder, $64\times256$ cho IrisCode (cùng hai đường
         tròn, chỉ khác số cột).
-  \item Trên toàn bộ dữ liệu: FTE (trượt QC) Thousand 1.09\% (lý do chính: spill và thiếu điểm biên iris),
-        Interval 0.53\%. Tỉ lệ vùng iris dùng được (trung vị) là 0.72 trên Thousand và 0.80 trên Interval.
+  \item Trên toàn bộ Thousand: FTE (trượt QC) 1.09\% (lý do chính: spill và thiếu điểm biên iris); tỉ lệ vùng iris
+        dùng được (trung vị) là 0.72.
 \end{itemize}
 
 \begin{figure}[!htbp]
@@ -480,9 +475,22 @@ $64\times512$, vùng đỏ là noise. Trục ngang là góc $\theta$, trục d�
 %==============================================================================
 \Needspace{10\baselineskip}
 \subsection{Đầu vào}
-Đầu vào là dải normalized $64\times512$ cùng mask noise. Ảnh được chuẩn hoá theo độ sáng trung bình và độ lệch
-chuẩn của vùng dùng được; vùng noise đặt bằng 0. Chỉ những ảnh qua QC và có tỉ lệ vùng dùng được $\ge 0.4$ mới
-được dùng để train.
+\label{sec:input}
+\textbf{Mọi embedder trong báo cáo nhận cùng một đầu vào}: dải normalized $64\times512$ (ảnh gốc, chưa CLAHE), 1
+kênh, chuẩn hoá về $[-1, 1]$ bằng một công thức cố định
+\[ x' = (x/255 - 0.5)/0.5, \]
+và \textbf{không che vùng noise} (mí, lông mi, phản xạ vẫn giữ nguyên giá trị ảnh). Mask noise chỉ được IrisCode
+dùng. Lý do chọn như vậy:
+\begin{itemize}
+  \item \textbf{So sánh công bằng giữa các model:} ArcIris được pretrain với đúng công thức này, nên dùng chung cho
+        MobileNetV3 và ResNet34 thì mọi khác biệt về kết quả chỉ đến từ kiến trúc và cách train, không đến từ tiền
+        xử lý.
+  \item \textbf{Không che noise:} với thang cố định, giá trị 0 tương ứng mức xám 128, tức một ``mảng xám phẳng''
+        mà ảnh thật cũng có thể có; mạng tự học bỏ qua vùng mí và lông mi tốt hơn là bị ép nhìn vào một mảng giả.
+        Thử nghiệm với MobileNetV3 (cấu hình chốt, seed 42) cho thấy che noise (gán 0) không giúp trên Thousand val
+        (FNIR 5.81\% so với 5.96\%) nhưng kém hơn trên test (7.99\% so với 6.50\%).
+\end{itemize}
+Chỉ những ảnh qua QC và có tỉ lệ vùng dùng được $\ge 0.4$ mới được dùng để train.
 
 \Needspace{10\baselineskip}
 \subsection{Kiến trúc}
@@ -591,7 +599,7 @@ phải học từ 700 người Thousand train. Để kiểm tra giới hạn nà
 \begin{itemize}
   \item \textbf{Kiến trúc:} iResNet-100 (backbone của ArcFace cho khuôn mặt), 85.9M tham số, embedding 512 chiều.
   \item \textbf{Dữ liệu pretrain:} chỉ các bộ ảnh NIR của Notre Dame (camera LG2200, LG4000, AD100), \textbf{không
-        có ảnh CASIA}, nên không có người nào của Thousand hay Interval lọt vào dữ liệu train.
+        có ảnh CASIA}, nên không có người nào của Thousand lọt vào dữ liệu pretrain.
   \item \textbf{Đầu vào:} dùng thẳng dải $64\times512$ của pipeline này (ảnh gốc, không CLAHE), chuẩn hoá
         $(x/255 - 0.5)/0.5$, chép thành 3 kênh, \textbf{không che noise}, không dịch cột khi so khớp. Điểm là
         cosine giữa hai embedding.
@@ -704,7 +712,7 @@ Có hai nguồn để ước lượng tỉ lệ này:
 \paragraph{Cách tính cụ thể.}
 \begin{itemize}
   \item \textbf{Điểm theo danh tính:} probe so với mỗi danh tính (một mắt) lấy \textbf{max} qua các ảnh gallery của
-        danh tính đó (5 ảnh với Thousand, 2 với Interval).
+        danh tính đó (5 ảnh).
   \item \textbf{Quyết định:} nếu điểm của danh tính top-1 $\ge$ ngưỡng thì nhận là danh tính đó, ngược lại từ chối
         (người lạ).
   \item \textbf{Ngưỡng:} mỗi ảnh gallery được so với các danh tính của \emph{người khác} (theo cùng quy tắc max),
@@ -899,7 +907,7 @@ Lê Kế Đức & Normalize: fit hai đường tròn (trung trực hai cung biê
 \hline
 Nguyễn Hoàng Trung Kiên & Tìm hiểu đề tài và các nghiên cứu liên quan; dataset (CASIA-Iris-Thousand, nhãn UFPR), chia tập theo người; tiền xử lý (CLAHE); tổng hợp và viết báo cáo & 16\% \\
 \hline
-Ngô Đức Huy & Giao thức đánh giá (FNIR @ FPIR, bootstrap); fusion và hiệu chỉnh ngưỡng từ gallery & 16\% \\
+Ngô Đức Huy & Giao thức đánh giá (FNIR @ FPIR, bootstrap); chọn ngưỡng và hiệu chỉnh ngưỡng từ gallery & 16\% \\
 \hline
 Nguyễn Đức Anh & Backbone ResNet34 cho embedder (cùng các cấu hình ablation để so với MobileNetV3); phân tích lỗi; demo Gradio, Docker và đóng gói repo (README, tải trọng số) & 16\% \\
 \hline

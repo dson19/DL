@@ -35,7 +35,7 @@ def summary():
     thr = f"**{cal['threshold']:.3f}**" if cal["threshold"] is not None else "chưa tính được (cần ≥ 2 người)"
     from iris.pipeline import far_star
     return (f"**Gallery:** {K} danh tính (mắt) của {persons} người · {len(SYS.ids)} ảnh  \n"
-            f"**K** = {K} · mục tiêu **FPIR** = {fp:.0%} → **FAR\\*** = {far_star(fp, K):.2e} · **ngưỡng fusion** = {thr}  \n"
+            f"**K** = {K} · mục tiêu **FPIR** = {fp:.0%} → **FAR\\*** = {far_star(fp, K):.2e} · **ngưỡng {SCORE}** = {thr}  \n"
             f"Nguồn: {SYS.source or 'đăng ký tay (chạy pipeline từng ảnh)'}  \n"
             f"Embedder `{SYS.run_name}` · thiết bị `{SYS.device}`")
 
@@ -55,7 +55,7 @@ COLORS = {"correct_accept": "#1e8449", "correct_reject": "#1e8449", "false_rejec
 def final(r, truth, code, text):
     """Bước 8: quyết định so với nhãn thật → (accordion, HTML)."""
     dec = (f"ACCEPT — {r.identity}" if r.accepted else "REJECT" + (f" ({r.reason})" if r.reason else " — người lạ (điểm dưới ngưỡng)"))
-    score = f" · điểm fusion <b>{r.score:.3f}</b> / ngưỡng <b>{r.threshold:.3f}</b>" if r.candidates else ""
+    score = f" · điểm {SCORE} <b>{r.score:.3f}</b> / ngưỡng <b>{r.threshold:.3f}</b>" if r.candidates else ""
     html = (f"<h2 style='color:{COLORS[code]};margin:0'>{dec}</h2><p>Tổng {r.ms.get('total', sum(r.ms.values())):.0f} ms{score}</p>"
             f"<p>{describe_truth(truth).replace('**', '')}</p>"
             + ("" if code == "unknown" else f"<h3 style='color:{COLORS[code]}'>{text}</h3>"))
@@ -105,11 +105,17 @@ def run_pipeline(img, k, path):
     out += [a5, viz.grid_view(p), viz.strip(p.img512), viz.noise_view(p.noise512), viz.strip(p.img256, 2), viz.noise_view(p.noise256, 2)]
     # --- 6: đặc trưng ---
     cell = SYS.cfg["embedder"]["output_stride"]
-    a6 = skip(f"6. Đặc trưng — embedder {ms.get('encode_embedder', 0):.1f} ms · IrisCode {ms.get('encode_iriscode', 0):.1f} ms")
-    feat_md = (f"**IrisCode**: log-Gabor λ = {SYS.cfg['iriscode']['wavelength']}, 2 bit pha (phần thực / phần ảo xếp dọc), bit xám = bị che.  \n"
-               f"**Embedding**: {t.emb.shape[0]} chiều, chuẩn hoá L2, xếp 16×32. Ảnh dưới: dải 64×512 chia ô {cell}×{cell} của feature map "
-               "(2×16 ô, mỗi ô → 16 kênh bằng Conv 1×1 → nối → Linear + BN).")
-    out += [a6, viz.code_view(t.code, t.mask), viz.emb_view(t.emb), viz.cells_view(p.img512, p.noise512, cell), feat_md]
+    a6 = skip(f"6. Đặc trưng — embedder {ms.get('encode_embedder', 0):.1f} ms"
+              + (f" · IrisCode {ms.get('encode_iriscode', 0):.1f} ms" if SYS.fusion else ""))
+    arc = SYS.cfg["embedder"]["backbone"].startswith("arciris")
+    feat_md = ((f"**IrisCode**: log-Gabor λ = {SYS.cfg['iriscode']['wavelength']}, 2 bit pha (phần thực / phần ảo xếp dọc), bit xám = bị che.  \n"
+                if SYS.fusion else "")
+               + f"**Embedding**: {t.emb.shape[0]} chiều, chuẩn hoá L2, xếp 16×32. "
+               + ("Embedder: ArcIris (iResNet-100) fine-tune, đầu vào dải 64×512 chuẩn hoá (x/255 − 0.5)/0.5, không che noise."
+                  if arc else f"Ảnh dưới: dải 64×512 chia ô {cell}×{cell} của feature map "
+                  "(2×16 ô, mỗi ô → 16 kênh bằng Conv 1×1 → nối → Linear + BN)."))
+    out += [a6, viz.code_view(t.code, t.mask) if SYS.fusion else None, viz.emb_view(t.emb),
+            None if arc else viz.cells_view(p.img512, p.noise512, cell), feat_md]
     # --- 7: so khớp ---
     c = r.calibration
     a7 = skip(f"7. So khớp 1:N và quyết định — {ms['match']:.1f} ms")
@@ -117,17 +123,25 @@ def run_pipeline(img, k, path):
         msg = f"Không so khớp được: {r.reason}."
         out += [a7, [], None, msg]
         return (*out, *final(r, truth, code, text))
-    rows = [[d["rank"], d["identity"], round(d["cos"], 3), round(d["hd"], 3), int(d["shift"]), round(d["z_emb"], 2), round(d["z_ic"], 2),
-             round(d["fused"], 2), "≥ ngưỡng" if d["fused"] >= c["threshold"] else "< ngưỡng"] for d in r.details]
+    cmp = lambda d: "≥ ngưỡng" if d["fused"] >= c["threshold"] else "< ngưỡng"
+    if SYS.fusion:
+        rows = [[d["rank"], d["identity"], round(d["cos"], 3), round(d["hd"], 3), int(d["shift"]), round(d["z_emb"], 2), round(d["z_ic"], 2),
+                 round(d["fused"], 2), cmp(d)] for d in r.details]
+    else:
+        rows = [[d["rank"], d["identity"], round(d["cos"], 3), round(d["z_emb"], 2), cmp(d)] for d in r.details]
     w = c["weight"]
+    how = (f"z chuẩn hoá theo điểm impostor của gallery (embedder μ {c['stats']['embedder'][0]:.3f}, σ {c['stats']['embedder'][1]:.3f}; "
+           f"IrisCode μ {c['stats']['iriscode'][0]:.3f}, σ {c['stats']['iriscode'][1]:.3f}); fusion = {w:g}·z(embedder) + {1 - w:g}·z(IrisCode).  \n"
+           if SYS.fusion else
+           f"Điểm = cosine giữa hai embedding (cột z chỉ để tham khảo: số độ lệch chuẩn so với điểm người lạ trong gallery, "
+           f"μ {c['stats']['embedder'][0]:.3f}, σ {c['stats']['embedder'][1]:.3f}).  \n")
     expl = (f"Ngưỡng **{c['threshold']:.3f}** tính từ gallery hiện có: K = {c['K']} danh tính ({c['n_images']} ảnh), mục tiêu FPIR = {c['fpir']:.0%} "
             f"→ FAR* = 1 − (1 − {c['fpir']:g})^(1/{c['K']}) = **{c['far_star']:.2e}** mỗi cặp (ảnh, danh tính); ngưỡng = phân vị 1 − FAR* của điểm giữa ảnh gallery "
-            f"và danh tính của người khác.  \nz chuẩn hoá theo điểm impostor của gallery (embedder μ {c['stats']['embedder'][0]:.3f}, σ {c['stats']['embedder'][1]:.3f}; "
-            f"IrisCode μ {c['stats']['iriscode'][0]:.3f}, σ {c['stats']['iriscode'][1]:.3f}); fusion = {w:g}·z(embedder) + {1 - w:g}·z(IrisCode).  \n"
-            f"Ứng viên đầu **{r.candidates[0][0]}**: {r.score:.3f} {'≥' if r.accepted else '<'} {c['threshold']:.3f} → "
+            f"và danh tính của người khác.  \n" + how
+            + f"Ứng viên đầu **{r.candidates[0][0]}**: {r.score:.3f} {'≥' if r.accepted else '<'} {c['threshold']:.3f} → "
             + (f"**ACCEPT** là {r.identity}." if r.accepted else "**REJECT** (điểm không vượt ngưỡng nên coi là người lạ).")
             + "  \n" + md_ms(**{"so khớp": ms["match"], "tổng": ms["total"]}))
-    out += [a7, rows, viz.match_plot(r.details, c["threshold"]), expl]
+    out += [a7, rows, viz.match_plot(r.details, c["threshold"], name=SCORE), expl]
     return (*out, *final(r, truth, code, text))
 
 
@@ -190,7 +204,8 @@ def uploaded(img):
 def ui():
     with gr.Blocks(title="Iris Recognition v2 — demo") as app:
         gr.Markdown("# Nhận dạng mống mắt NIR (1:N, tập mở)\n"
-                    "CLAHE → segmentation → fit 2 đường tròn + QC → rubber sheet → embedder + IrisCode → fusion → ngưỡng hiệu chỉnh từ gallery")
+                    "CLAHE → segmentation → fit 2 đường tròn + QC → rubber sheet → "
+                    + ("embedder + IrisCode → fusion" if SYS.fusion else "embedder ArcIris (cosine)") + " → ngưỡng hiệu chỉnh từ gallery")
         # ---------------- Bước 1: gallery ----------------
         gr.Markdown("## Bước 1 — Gallery")
         info = gr.Markdown(summary())
@@ -247,18 +262,20 @@ def ui():
                 o_grid = gr.Image(label="Lưới lấy mẫu trên mắt (pupil → iris, θ 0 → 2π)", interactive=False)
                 o_s512 = gr.Image(label="Dải 64×512 (embedder)", interactive=False)
                 o_n512 = gr.Image(label="Noise mask 64×512 (đen = bị che)", interactive=False)
-                o_s256 = gr.Image(label="Dải 64×256 (IrisCode)", interactive=False)
-                o_n256 = gr.Image(label="Noise mask 64×256", interactive=False)
+                o_s256 = gr.Image(label="Dải 64×256 (IrisCode)", interactive=False, visible=SYS.fusion)
+                o_n256 = gr.Image(label="Noise mask 64×256", interactive=False, visible=SYS.fusion)
             with gr.Accordion("6. Đặc trưng", open=True) as a6:
-                o_code = gr.Image(label="IrisCode (bit thực / ảo, xám = bị che)", interactive=False)
+                o_code = gr.Image(label="IrisCode (bit thực / ảo, xám = bị che)", interactive=False, visible=SYS.fusion)
                 with gr.Row():
                     o_emb = gr.Image(label="Embedding 512 chiều (16×32)", interactive=False)
-                    o_cells = gr.Image(label="Ô feature map của embedder trên dải", interactive=False)
+                    o_cells = gr.Image(label="Ô feature map của embedder trên dải", interactive=False,
+                                       visible=not SYS.cfg["embedder"]["backbone"].startswith("arciris"))
                 o_feat = gr.Markdown()
             with gr.Accordion("7. So khớp 1:N", open=True) as a7:
-                o_match = gr.Dataframe(headers=["#", "Danh tính", "Cosine (embedder)", "HD (IrisCode)", "Dịch", "z embedder", "z IrisCode",
-                                                "Fusion", "So ngưỡng"], interactive=False, wrap=True)
-                o_plot = gr.Image(label="Điểm fusion vs ngưỡng", interactive=False)
+                o_match = gr.Dataframe(headers=(["#", "Danh tính", "Cosine (embedder)", "HD (IrisCode)", "Dịch", "z embedder", "z IrisCode",
+                                                 "Fusion", "So ngưỡng"] if SYS.fusion else ["#", "Danh tính", "Cosine", "z", "So ngưỡng"]),
+                                       interactive=False, wrap=True)
+                o_plot = gr.Image(label=f"Điểm {SCORE} vs ngưỡng", interactive=False)
                 o_expl = gr.Markdown()
             with gr.Accordion("8. Quyết định", open=True) as a8:
                 o_dec = gr.HTML()
@@ -283,6 +300,7 @@ if __name__ == "__main__":
     args = ap.parse_args()
 
     SYS = IrisSystem()
+    SCORE = "fusion" if SYS.fusion else "cosine"
     if not args.no_gallery and resolve(DEMO_GALLERY).exists():
         try:
             SYS.load(resolve(DEMO_GALLERY))

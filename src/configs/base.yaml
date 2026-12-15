@@ -172,7 +172,11 @@ embedder:
     head_lr_mult: 10.0           # LR head ArcFace = lr × hệ số này
     weight_decay: 5.0e-4
     warmup_epochs: 3
+    distill:                     # teacher: thư mục run (config.yaml + best.pth) — null = không distill
+      teacher: null              # vd models/arciris_ft (configs/embed/mnv3_distill_arciris.yaml)
+      weight: 0.0                # loss = ArcFace + weight · (1 − cos(student, teacher))
     head_init: random            # random (xavier) | class_mean: W = embedding trung bình từng lớp của model lúc đầu (fine-tune ArcIris)
+                                 # | teacher_class_mean: như trên nhưng tính bằng teacher (distill; head ngẫu nhiên thì student không bám được teacher)
     amp: true                    # ArcFace luôn tính fp32
     eval_every: 2                # tính EER, Rank-1 trên Thousand val mỗi N epoch, giữ best.pth theo EER nhỏ nhất
   runs_dir: runs/embed           # runs/embed/<tên>/: config.yaml, best.pth, log.csv, metrics.json — không ghi đè

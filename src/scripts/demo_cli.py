@@ -46,7 +46,7 @@ if __name__ == "__main__":
     if args.cmd == "build-gallery":
         info = build_demo_gallery(system, args.subjects, args.seed, args.interval, progress=lambda f, m: print(f"\r{m}", end="", flush=True))
         cal = system.calibrate()
-        print(f"\nđã đăng ký {len(system.identities())} danh tính / {len(system.ids)} ảnh · ngưỡng fusion {cal['threshold']:.3f} "
+        print(f"\nđã đăng ký {len(system.identities())} danh tính / {len(system.ids)} ảnh · ngưỡng {"fusion" if system.fusion else "cosine"} {cal["threshold"]:.3f} "
               f"(FPIR {system.fpir:.0%}) → {resolve(DEMO_GALLERY)}")
         doc = pick_demo_samples(system, info, {"n_subjects": args.subjects, "n_interval": args.interval, "seed": args.seed}, args.seed)
         print(f"ảnh mẫu: {len(doc['samples'])} ảnh → {resolve(DEMO_SAMPLES)}")

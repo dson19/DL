@@ -1,0 +1,14 @@
+# MobileNetV3 os32 Conv 1×1 ch16 d512 (cấu hình đã chọn) + distill từ ArcIris fine-tune (teacher đóng băng, cùng input cố định)
+embedder:
+  backbone: mobilenetv3_large_100
+  output_stride: 32
+  pool: grid
+  cell_channels: 16
+  embed_dim: 512
+  augment:
+    circular_shift: 8
+  train:
+    head_init: teacher_class_mean   # head ArcFace = tâm lớp của teacher: cùng không gian 512 chiều với embedding teacher
+    distill:
+      teacher: models/arciris_ft
+      weight: 10.0

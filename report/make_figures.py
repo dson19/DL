@@ -1,14 +1,14 @@
 """
 Hình minh hoạ cho report: pipeline trên 1 ảnh thật và kiến trúc embedder → report/figures/*.pdf.
 
-Chạy: cd v2 && python report/make_figures.py                 # ảnh mặc định
+Chạy: python report/make_figures.py                 # ảnh mặc định (cần data/ và src/runs/ — kết quả train)
       python report/make_figures.py --stem S5253L03
 """
 
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))   # v2/
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))   # DL/src
 
 import argparse
 
@@ -31,7 +31,9 @@ from iris.eval.harness import choose_thresholds
 from iris.segment.model import IRIS, PUPIL, load_model, predict
 
 OUT = Path(__file__).resolve().parent / "figures"
-CHOSEN = "mobilenetv3_large_100_os32_1ch_grid_rot8_ch16_d512_e30"      # embedder đã chốt (seed 42)
+FINAL = "models/arciris_ft"                                      # embedder của hệ thống cuối (ArcIris fine-tune)
+MNV3 = "embed_fixed/mnv3_os32_grid_ch16_d512"                       # MobileNetV3 cấu hình chốt, seed 42 (trong runs/)
+DISTILL = "embed/mnv3_distill_arciris_w10"
 GREEN, RED, BLUE = (0.2, 0.8, 0.2), (0.9, 0.2, 0.2), (0.25, 0.45, 0.85)
 plt.rcParams.update({"font.size": 9, "axes.titlesize": 9})
 
@@ -224,13 +226,14 @@ def fit_demo(cfg, df, cache, k=2):
         draw_circle(ax, f["iris"], GREEN)
     pairs_figure(groups, cache, draw, "fit_demo")
 
-def error_demo(cfg, device, extra=("S5827R09",)):
-    """Val, fusion (cách dùng khi triển khai), ngưỡng FPIR 1%: 2 ca nhận nhầm + 2 ca bị từ chối điểm thấp nhất
+def error_demo(cfg, device, extra=()):
+    """Val, hệ thống cuối (ArcIris fine-tune), ngưỡng FPIR 1%: 2 ca nhận nhầm + 2 ca bị từ chối điểm thấp nhất
     (mỗi người 1 ca) + `extra`. Cột: probe | kết quả hệ thống | ground truth (ảnh gallery đúng người giống nhất)."""
-    run = resolve(cfg["embedder"]["runs_dir"]) / CHOSEN
+    run = resolve(FINAL)
+    cfg = dict(cfg, embedder=load_config(run / "config.yaml")["embedder"])
     model = load_embedder(cfg["embedder"], device, run / "best.pth")
     v = load_set(cfg, "val")
-    S = all_scores(cfg, model, v, device, ("embedder", "iriscode", "fusion"))[0]["fusion"]
+    S = all_scores(cfg, model, v, device, ("embedder",))[0]["embedder"]      # hệ thống cuối: ArcIris ft (không fusion)
     it, ok, stems = v["items"], v["ok"], np.array(v["stems"])
     role, cls = it.role.to_numpy(), it.cls.to_numpy()
     thr = choose_thresholds(S, it, ok, targets=(0.01,))[0.01]
@@ -350,13 +353,15 @@ def qc_demo(cfg, device, reasons=("spill", "iris_arc", "valid", "offset")):
 SERIES = ("#257de0", "#f47230", "#00b894")                    # xanh / cam / ngọc — thứ tự cố định
 SEG_RUNS = (("UNet++ MobileNetV2", "UnetPlusPlus_mobilenet_v2_e30"), ("UNet++ ResNet34", "UnetPlusPlus_resnet34_e30"),
             ("U-Net MobileNetV2", "Unet_mobilenet_v2_e30"))
-EMB_RUNS = (("MobileNetV3", CHOSEN), ("EfficientNet-B0", "efficientnet_b0_os32_1ch_grid_rot8_ch16_d512_e30"),
-            ("ResNet34", "resnet34_os32_1ch_grid_rot8_ch16_d512_e30"))
+EMB_RUNS = (("MobileNetV3", MNV3), ("ResNet34", "embed_fixed/r34_os32_grid_ch16_d512"),
+            ("MobileNetV3 distill", DISTILL))                       # đường dẫn trong runs/; run chưa có thì bỏ qua
 
 
 def _curves(axes, runs, root, cols, best_col, best_fn):
     """Mỗi run 1 màu, mỗi cột log.csv 1 ô; chấm tròn = epoch được giữ (best)."""
     for (name, run), col in zip(runs, SERIES):
+        if not (resolve(root) / run / "log.csv").exists():
+            continue
         log = pd.read_csv(resolve(root) / run / "log.csv")
         for ax, (c, scale, style) in zip(axes, cols):
             d = log[["epoch", c]].dropna()
@@ -389,7 +394,7 @@ def training_curves():
     save(fig, "train_seg")
 
     fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.6))
-    _curves(axes, EMB_RUNS, "runs/embed", [("loss", 1, "-"), ("eer", 100, "-"), ("rank1", 100, "-")],
+    _curves(axes, EMB_RUNS, "runs", [("loss", 1, "-"), ("eer", 100, "-"), ("rank1", 100, "-")],
             {"eer", "rank1"}, lambda log: int(log.loc[log["eer"].idxmin(), "epoch"]))
     axes[0].set(title="ArcFace loss (train)")
     axes[1].set(title="Val EER (%)", yscale="log")
@@ -399,7 +404,9 @@ def training_curves():
     save(fig, "train_embed")
 
 
-ARC_RUNS = (("lr 2e-5, 10 ep", "arciris_ft_bs32_e10"), ("lr 5e-5, 20 ep (chốt)", "arciris_ft_lr5e5_e20"))
+ARC_RUNS = (("lr 2e-5, 10 ep", "arciris_ft_bs32_e10"), ("lr 5e-5, 20 ep", "arciris_ft_lr5e5_e20"),
+            ("lr 5e-5, 30 ep (chốt)", "arciris_ft_lr5e5_e30"))
+ARC_REF = {"zs": (0.78, 2.51)}                                      # ArcIris chưa fine-tune trên val: EER, FNIR (%)
 
 
 def arciris_curves():
@@ -408,16 +415,18 @@ def arciris_curves():
     fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.6))
     _curves(axes, ARC_RUNS, "runs/embed_ext", [("loss", 1, "-"), ("eer", 100, "-"), ("fnir", 100, "-")],
             {"eer", "fnir"}, lambda log: int(log.loc[log["eer"].idxmin(), "epoch"]))
-    for ax, zs, mn in ((axes[1], 0.78, 1.11), (axes[2], 2.51, 7.73)):
+    mlog = pd.read_csv(resolve("runs") / MNV3 / "log.csv").dropna(subset=["eer"])
+    mb = mlog.loc[mlog["eer"].idxmin()]                              # MobileNetV3 (cấu hình chốt) tại checkpoint được giữ
+    for ax, zs, mn in ((axes[1], ARC_REF["zs"][0], 100 * mb["eer"]), (axes[2], ARC_REF["zs"][1], 100 * mb["fnir"])):
         ax.axhline(zs, color="0.35", lw=1, ls=":")
         ax.text(ax.get_xlim()[1], zs, " chưa ft", va="center", ha="left", fontsize=7, color="0.35")
         ax.axhline(mn, color="0.6", lw=1, ls="--")
         ax.text(ax.get_xlim()[1], mn, " MobileNetV3", va="center", ha="left", fontsize=7, color="0.45")
-    for ax in axes:                                                  # chấm từng epoch (chỉ 10 / 20 điểm mỗi đường)
+    for ax in axes:                                                  # chấm từng epoch (10 / 20 / 30 điểm mỗi đường)
         for line in ax.get_lines():
             if line.get_linestyle() == "-" and len(line.get_xdata()) > 1:
                 line.set(marker="o", ms=2.2)
-        ax.set_xticks(range(0, 21, 2))
+        ax.set_xticks(range(0, 31, 5))
     axes[0].set(title="ArcFace loss (train)", yscale="log")
     axes[1].set(title="Val EER (%)", yscale="log")
     axes[2].set(title="Val FNIR @ FPIR 1% (%)", yscale="log")
@@ -426,7 +435,7 @@ def arciris_curves():
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
         ax.yaxis.set_minor_formatter(NullFormatter())
     axes[1].set_yticks([0.3, 0.5, 0.7, 1.0])
-    axes[2].set_yticks([1.5, 2, 3, 5, 7])
+    axes[2].set_yticks([1, 1.5, 2, 3, 5])
     axes[0].legend(frameon=False, fontsize=8)
     fig.tight_layout()
     save(fig, "train_arciris")

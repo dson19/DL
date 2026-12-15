@@ -182,7 +182,9 @@ def real(cfg):
     run = resolve(DEFAULT_RUN)
     proc = resolve(cfg["data"]["processed_dir"])
     need(resolve(cfg["segmentation"]["checkpoint"]), run / "best.pth", run / "config.yaml", proc / "report.csv", resolve(cfg["data"]["metadata"]))
-    return IrisSystem(DEFAULT_RUN)
+    sys_ = IrisSystem(DEFAULT_RUN)
+    sys_.cfg["fusion"]["weight"] = 0.5                           # các test dưới kiểm tra chế độ fusion (đường đầy đủ nhất);
+    return sys_                                                   # chế độ chỉ cosine (mặc định của demo) có test riêng: test_che_do_cosine_*
 
 
 @pytest.fixture(scope="module")
@@ -750,3 +752,32 @@ def test_dang_ky_tang_dan_that(real, data, cfg):
     assert thr == pytest.approx(full[1]["threshold"], abs=5e-3)   # embedding lệch cuDNN do lô khác cỡ
     assert "thêm:" in real.source
     real.clear()
+
+
+# ---------------------------------------------------------------------------
+# Chế độ chỉ embedder (fusion.weight = 1, mặc định của models/arciris_ft): điểm = cosine, không tính cặp IrisCode
+# ---------------------------------------------------------------------------
+@pytest.fixture(scope="module")
+def cos_sys(real):
+    s = IrisSystem(DEFAULT_RUN)
+    assert not s.fusion and s.cfg["fusion"]["weight"] == 1.0
+    return s
+
+
+def test_che_do_cosine_nhan_dung_va_luu_nap(cos_sys, mini, tmp_path):
+    cos_sys.clear()
+    cos_sys.load(mini["file"])
+    cal = cos_sys.calibrate()
+    assert set(cal["stats"]) == {"embedder"} and -1 < cal["threshold"] < 1
+    r = mini["genuine"].groupby("cls").head(1).iloc[0]
+    res = cos_sys.identify(r.path)
+    d = res.details[0]
+    assert set(d) >= {"cos", "z_emb", "fused"} and "hd" not in d and d["fused"] == pytest.approx(d["cos"])
+    assert res.score == pytest.approx(d["cos"]) and (res.accepted == (res.score >= cal["threshold"]))
+    f = tmp_path / "g.npz"
+    cos_sys.save(f)
+    assert "hd" not in np.load(f).files
+    t = cos_sys.calibrate()["threshold"]
+    cos_sys.clear(); cos_sys.load(f)
+    assert cos_sys.calibrate()["threshold"] == pytest.approx(t)
+    cos_sys.clear()

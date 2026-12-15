@@ -137,7 +137,7 @@ def cells_view(img, noise, cell, scale=2):
     return out
 
 
-def match_plot(details, threshold, size=(6.0, 3.2)):
+def match_plot(details, threshold, name="fusion", size=(6.0, 3.2)):
     """Cột điểm fusion của các ứng viên + đường ngưỡng."""
     from matplotlib.backends.backend_agg import FigureCanvasAgg
     from matplotlib.figure import Figure
@@ -149,7 +149,7 @@ def match_plot(details, threshold, size=(6.0, 3.2)):
     ax.bar(range(len(vals)), vals, color=["#1e8449" if v >= threshold else "#7f8c8d" for v in vals])
     ax.axhline(threshold, color="#c0392b", ls="--", lw=1.5, label=f"ngưỡng {threshold:.2f}")
     ax.set_xticks(range(len(vals)), names, rotation=20, fontsize=8)
-    ax.set_ylabel("điểm fusion")
+    ax.set_ylabel(f"điểm {name}")
     ax.set_title("Top ứng viên so với ngưỡng")
     ax.legend(loc="upper right", fontsize=8)
     fig.tight_layout()

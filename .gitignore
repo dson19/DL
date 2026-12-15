@@ -11,7 +11,7 @@ venv/
 /data
 
 # Kết quả train (lớn) — chỉ giữ code; trọng số dùng cho demo đặt ở GitHub Release
-src/runs/
+src/runs
 src/demo/
 *.pth
 *.pt

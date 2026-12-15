@@ -1,4 +1,5 @@
-"""Pipeline 1 ảnh, đầu-cuối: ảnh NIR → CLAHE → segment → fit + QC + rubber sheet → embedder + IrisCode → fusion → 1:N.
+"""Pipeline 1 ảnh, đầu-cuối: ảnh NIR → CLAHE → segment → fit + QC + rubber sheet → embedder (+ IrisCode nếu fusion) → 1:N.
+fusion.weight = 1 (models/arciris_ft): điểm = cosine của embedder, IrisCode không dùng khi so khớp; < 1: fusion z với IrisCode.
 
 Chỉ ghép lại các hàm của batch (scripts/normalize_all.py, iris/embedder/evaluate.py, iris/eval/harness.py) cho từng ảnh,
 không viết lại logic: cùng CLAHE, cùng `normalize`, cùng `to_input`, cùng tham số IrisCode, cùng công thức fusion / ngưỡng.
@@ -179,6 +180,11 @@ class IrisSystem:
         self.n_ref = json.load(open(ev))["calibration"].get("n_ref") if ev.exists() else None
         self.clear()
 
+    @property
+    def fusion(self):
+        """True: fusion z với IrisCode; False (fusion.weight = 1): điểm = cosine embedder, không tính cặp IrisCode."""
+        return self.cfg.get("fusion", {}).get("weight", 0.5) < 1
+
     # ----- ảnh → dải -----
     def process(self, img) -> Processed:
         """CLAHE → segment → fit + QC → rubber sheet (đúng như scripts/normalize_all.py) + overlay + số liệu từng bước."""
@@ -335,10 +341,12 @@ class IrisSystem:
 
     def save(self, path):
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._pairs()                                                       # lưu cả ma trận cặp → nạp xong không phải tính lại
+        pairs = {}
+        if self.fusion:
+            self._pairs()                                                   # lưu cả ma trận cặp → nạp xong không phải tính lại
+            pairs = {"hd": self._hd, "nb": self._nb}
         np.savez(path, ids=np.array(self.ids, str), src=np.array(self.src, str), emb=self.emb,
-                            code=self.code, mask=self.mask, run=self.run_name, hd=self._hd, nb=self._nb,
-                            shifts=self.cfg["iriscode"]["shifts"])
+                 code=self.code, mask=self.mask, run=self.run_name, shifts=self.cfg["iriscode"]["shifts"], **pairs)
 
     def load(self, path):
         d = np.load(path)
@@ -384,23 +392,31 @@ class IrisSystem:
         persons = np.array([person_of(i) for i in self.ids])
         cal = {"threshold": None, "stats": None, "n_ref": self.n_ref, "n_ids": len(self.identities()), "n_images": len(self.ids)}
         if len(set(persons)) >= 2:
-            self._pairs(progress)
-            n_ref = float(np.median(self._nb)) if self.n_ref is None else self.n_ref
+            n_ref = self.n_ref
             gal = np.arange(len(self.ids))
-            S = {"embedder": self.emb @ self.emb.T, "iriscode": ic.daugman_score(self._hd, self._nb, n_ref)}
+            S = {"embedder": self.emb @ self.emb.T}
+            if self.fusion:
+                self._pairs(progress)
+                n_ref = float(np.median(self._nb)) if self.n_ref is None else self.n_ref
+                S["iriscode"] = ic.daugman_score(self._hd, self._nb, n_ref)
             items = pd.DataFrame({"subject": persons, "cls": self.ids, "role": "gallery"})
             stats = {k: gallery_impostor_stats(S[k], items) for k in S}
-            F = fuse(S["embedder"], S["iriscode"], stats, self.cfg["fusion"]["weight"])
+            F = fuse(S["embedder"], S["iriscode"], stats, self.cfg["fusion"]["weight"]) if self.fusion else S["embedder"]
+            if progress:
+                progress(1.0, "xong")
             cal.update(stats=stats, n_ref=n_ref, threshold=_gallery_threshold(F, gal, np.array(self.ids), persons, np.unique(self.ids), fpir))
         self._cache[key] = cal
         return cal
 
     # ----- 1:N -----
     def scores(self, t: Template, cal=None, detail=False):
-        """Điểm fusion của template với từng ảnh gallery → (G,). Cần cal['stats'] (gallery ≥ 2 người).
-        detail=True: dict từng thành phần (G,): cos, hd, nb, shift (cột), s_ic, z_emb, z_ic, fused."""
+        """Điểm (fusion, hoặc cosine nếu không fusion) của template với từng ảnh gallery → (G,). Cần cal['stats'] (gallery ≥ 2 người).
+        detail=True: dict từng thành phần (G,): cos, [hd, nb, shift (cột), s_ic,] z_emb, [z_ic,] fused (= điểm dùng so ngưỡng)."""
         cal = cal or self.calibrate()
         s_emb = self.emb @ t.emb
+        if not self.fusion:
+            z = (s_emb - cal["stats"]["embedder"][0]) / cal["stats"]["embedder"][1]
+            return {"cos": s_emb, "z_emb": z, "fused": s_emb} if detail else s_emb
         n = self.cfg["iriscode"]["shifts"]
         sc, sm = ic.pack_shifts(t.code, t.mask, n)
         gc, gm = self._packed()
