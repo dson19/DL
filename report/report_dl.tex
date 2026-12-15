@@ -62,47 +62,46 @@ phép 1\% người lạ bị nhận nhầm.
   \item \textbf{Normalize:} fit đường tròn pupil và iris từ mask (tâm iris lấy từ trung trực của hai cung biên
         ngang), kiểm tra chất lượng, rồi trải vành iris thành dải chữ nhật $64\times512$ (rubber sheet).
   \item \textbf{Trích đặc trưng:} ArcIris, mạng iResNet-100 đã pretrain để nhận dạng mống mắt trên ảnh NIR của
-        Notre Dame, fine-tune trên Thousand train bằng ArcFace, cho embedding 512 chiều. Embedder tự thiết kế
-        trên MobileNetV3 (pretrain ImageNet, Conv $1\times1$ trên từng ô để giữ vị trí vân) được giữ làm đối chứng.
-  \item \textbf{So khớp:} kết hợp (fusion) điểm của embedder với IrisCode kinh điển sau chuẩn hoá z; ngưỡng
-        từ chối người lạ được hiệu chỉnh ngay từ ảnh gallery.
+        Notre Dame, fine-tune trên Thousand train bằng ArcFace, cho embedding 512 chiều. Hai embedder tự thiết kế
+        trên backbone pretrain ImageNet (MobileNetV3, ResNet34, Conv $1\times1$ trên từng ô để giữ vị trí vân)
+        được train và so sánh; mọi embedder nhận cùng một đầu vào.
+  \item \textbf{So khớp:} cosine giữa hai embedding; ngưỡng từ chối người lạ được hiệu chỉnh ngay từ ảnh gallery.
+        IrisCode kinh điển (Daugman) được dùng làm baseline.
 \end{enumerate}
 
 \begin{figure}[H]
 \centering
 \includegraphics[width=0.92\linewidth]{pipeline.pdf}
-\caption[Pipeline trên một ảnh Thousand val]{Pipeline trên một ảnh Thousand val. (3) xanh lá: iris, đỏ: pupil. (5) vùng đỏ là noise, không dùng
-khi so khớp.}
+\caption[Pipeline trên một ảnh Thousand val]{Pipeline trên một ảnh Thousand val. (3) xanh lá: iris, đỏ: pupil. (5) vùng đỏ là noise
+(mí, lông mi, phản xạ).}
 \label{fig:pipeline}
 \end{figure}
 
-\paragraph{Kết quả chính} (cấu hình cuối: fusion ArcIris fine-tune + IrisCode, ngưỡng hiệu chỉnh từ gallery,
-mục tiêu FPIR 1\%):
+\paragraph{Kết quả chính} (hệ thống cuối: ArcIris fine-tune, ngưỡng hiệu chỉnh từ gallery, mục tiêu FPIR 1\%):
 \begin{table}[H]
 \centering
-\caption{Kết quả chính trên tập test (ngưỡng hiệu chỉnh từ gallery, mục tiêu FPIR 1\%)}
+\caption{Kết quả chính trên Thousand test (200 người; ngưỡng hiệu chỉnh từ gallery, mục tiêu FPIR 1\%)}
 \small
 \begin{tabularx}{\linewidth}{|L|c|c|c|c|}
 \hline
-Tập test & FNIR (\%) & FPIR thật (\%) & EER (\%) & Rank-1 (\%) \\
+Phương pháp & FNIR (\%) & FPIR thật (\%) & EER (\%) & Rank-1 (\%) \\
 \hline
-CASIA-Iris-Thousand (200 người) & \textbf{1.25} & 1.16 & 0.14 & 99.05 \\
+IrisCode (baseline) & 5.39 & 1.61 & 1.09 & 97.55 \\
 \hline
-CASIA-Iris-Interval (249 người, camera chưa thấy khi train) & \textbf{0.83} & 1.13 & 0.11 & 99.31 \\
+\textbf{ArcIris fine-tune (hệ thống cuối)} & \textbf{1.54} & 0.88 & \textbf{0.15} & \textbf{99.00} \\
 \hline
 \end{tabularx}
 \end{table}
 \begin{itemize}
-  \item Trên Thousand test, hệ thống cuối giảm FNIR từ 5.39\% (IrisCode đơn lẻ, baseline) xuống 1.25\%, tức
-        khoảng 77\%; hệ thống trước đó dùng MobileNetV3 đạt 3.29\%.
-  \item Yếu tố lớn nhất là embedder \textbf{pretrain trên ảnh mống mắt}: ArcIris chưa fine-tune đã tốt hơn
-        MobileNetV3 train trên Thousand khoảng 3 lần trên val.
-  \item Khi đổi camera, ngưỡng cố định lấy từ val bị lệch nặng (embedder nhận nhầm 17--20\% người lạ trên
-        Interval); hiệu chỉnh ngưỡng từ gallery đưa FPIR thật về 0.9--1.8\% mà gần như không mất FNIR.
-  \item Lỗi còn lại trên val chỉ còn 4/1000 probe, đều là ảnh đeo \textbf{kính}; không có ca nào bị gán nhầm
+  \item Hệ thống cuối giảm FNIR từ 5.39\% (IrisCode) xuống 1.54\%, tức khoảng 71\%; tỉ lệ cặp cùng mắt bị từ
+        chối ở FAR $10^{-4}$ giảm khoảng 10 lần (5.55\% $\rightarrow$ 0.55\%).
+  \item Yếu tố lớn nhất là embedder \textbf{pretrain trên ảnh mống mắt}: ArcIris chưa fine-tune đã có FNIR trên val
+        thấp hơn MobileNetV3 tự train trên Thousand hơn 2 lần (2.51\% so với 5.96\%); fine-tune giảm tiếp xuống 1.09\%.
+  \item Với embedder tự thiết kế, \textbf{giữ vị trí vân} (Conv $1\times1$ trên từng ô thay cho global pooling) làm
+        FNIR giảm khoảng một nửa; MobileNetV3 tốt hơn ResNet34 ở mọi cấu hình dù nhẹ hơn khoảng 6.5 lần.
+  \item Lỗi còn lại trên val chỉ còn 6/1000 probe, đều là ảnh đeo \textbf{kính}; không có ca nào bị nhận nhầm
         sang người khác.
 \end{itemize}
-
 
 \Needspace{14\baselineskip}
 %==============================================================================
@@ -493,205 +492,200 @@ dùng. Lý do chọn như vậy:
 Chỉ những ảnh qua QC và có tỉ lệ vùng dùng được $\ge 0.4$ mới được dùng để train.
 
 \Needspace{10\baselineskip}
-\subsection{Kiến trúc}
+\subsection{Các embedder}
+Ba embedder được so sánh, đều cho embedding 512 chiều chuẩn hoá L2 và được train bằng cùng loss trên cùng dữ liệu
+(mục~\ref{sec:train}); điểm so khớp là cosine giữa hai embedding.
+
+\paragraph{Embedder tự thiết kế (MobileNetV3, ResNet34).}
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=0.72\linewidth]{architecture.pdf}
-\caption[Kiến trúc embedder]{Kiến trúc embedder; cột phải là shape tensor sau mỗi khối.}
+\caption[Kiến trúc embedder tự thiết kế]{Kiến trúc embedder tự thiết kế (backbone MobileNetV3); cột phải là shape tensor sau mỗi khối.}
 \label{fig:architecture}
 \end{figure}
-Backbone là MobileNetV3-Large pretrain ImageNet (conv đầu được chuyển sang 1 kênh bằng cách lấy trung bình trọng
-số RGB), output stride 32. Ba điểm khác với một CNN phân loại thông thường, đều xuất phát từ cấu trúc của dải
-normalized:
+Backbone là MobileNetV3-Large hoặc ResNet34 pretrain ImageNet (conv đầu được chuyển sang 1 kênh bằng cách lấy
+trung bình trọng số RGB), output stride 32 (Hình~\ref{fig:architecture}). Ba điểm khác với một CNN phân loại thông
+thường, đều xuất phát từ cấu trúc của dải normalized:
 \begin{itemize}
   \item \textbf{Circular pad 32:} cột đầu và cột cuối của dải nằm cạnh nhau trên mắt ($\theta = 0$ và
         $\theta = 2\pi$), nên chép 32 cột mỗi bên sang bên kia ($512\rightarrow576$) để conv ở mép thấy vân thật
         thay vì biên đen.
   \item \textbf{Cắt pad sau backbone:} với output stride 32, phần pad ứng đúng 1 ô mỗi bên; cắt đi để còn 16 cột
         ô, mỗi vị trí trên mắt chỉ được tính một lần.
-  \item \textbf{Conv $1\times1$ thay cho global pooling:} giảm mỗi ô từ 960 xuống 16 kênh rồi nối $2\times16$ ô
-        thành vector 512 chiều. Global average pooling (GAP) trộn mọi vị trí lại với nhau, trong khi với iris,
-        \emph{vị trí} của vân trên dải chính là thông tin nhận dạng (đây cũng là nguyên lý của IrisCode). Cách
-        này giữ được vị trí của từng vùng vân.
+  \item \textbf{Conv $1\times1$ thay cho global pooling:} giảm mỗi ô từ 960 kênh (MobileNetV3) hoặc 512 kênh
+        (ResNet34) xuống 16 kênh rồi nối $2\times16$ ô thành vector 512 chiều, qua Linear và BatchNorm. Global
+        average pooling (GAP) trộn mọi vị trí lại với nhau, trong khi với iris, \emph{vị trí} của vân trên dải
+        chính là thông tin nhận dạng (đây cũng là nguyên lý của IrisCode). Cách này giữ được vị trí của từng
+        vùng vân.
+\end{itemize}
+
+\paragraph{ArcIris (pretrain trên ảnh mống mắt).} Hai embedder trên chỉ được pretrain trên ImageNet (ảnh màu thông
+thường), nên toàn bộ kiến thức về vân mống mắt phải học từ 700 người Thousand train. Embedder thứ ba,
+\textbf{ArcIris} (nhóm CVRL, Đại học Notre Dame), là một mạng đã được train sẵn để nhận dạng mống mắt:
+\begin{itemize}
+  \item \textbf{Kiến trúc:} iResNet-100 (backbone của ArcFace cho khuôn mặt), 85.9M tham số, embedding 512 chiều.
+        Dải 1 kênh được chép thành 3 kênh; không dùng circular pad.
+  \item \textbf{Dữ liệu pretrain:} chỉ các bộ ảnh NIR của Notre Dame (camera LG2200, LG4000, AD100), \textbf{không
+        có ảnh CASIA}, nên không có người nào của Thousand lọt vào dữ liệu pretrain.
+  \item \textbf{Giấy phép:} trọng số chỉ được dùng cho nghiên cứu (có trích dẫn); dùng thương mại phải thoả thuận
+        riêng với tác giả.
 \end{itemize}
 
 \Needspace{10\baselineskip}
 \subsection{Huấn luyện}
+\label{sec:train}
 \begin{itemize}
   \item Loss \textbf{ArcFace} ($s=64$, $m=0.5$); mỗi mắt của 700 người Thousand train là một lớp
-        (\textbf{1400 lớp}), vì mắt trái và phải của cùng một người có vân khác nhau.
-  \item \textbf{AdamW lr $10^{-4}$} (head ArcFace $\times10$), weight decay $5\cdot10^{-4}$, \textbf{warmup 3
-        epoch} rồi \textbf{cosine}, \textbf{30 epoch}, \textbf{batch 128}, \textbf{AMP} (ArcFace tính ở fp32).
-        Toàn bộ mạng được fine-tune. Mỗi 2 epoch chấm EER trên val và giữ checkpoint tốt nhất. Kết quả giữa checkpoint tốt nhất và cuối cùng
-        chênh không quá 0.5 điểm FNIR, nên 30 epoch là đủ.
-  \item Augment trên dải normalized:
+        (\textbf{1400 lớp}), vì mắt trái và phải của cùng một người có vân khác nhau. Toàn bộ mạng được fine-tune,
+        không đóng băng layer nào.
+  \item Augment trên dải normalized (chung cho mọi embedder):
         \begin{itemize}
           \item \textbf{dịch vòng $\pm8$ cột} ($\approx\pm5.6^\circ$) — mô phỏng xoay đầu;
           \item \textbf{dịch và co giãn theo chiều dọc 5\%} — mô phỏng sai số fit biên;
-          \item \textbf{mí giả} (xác suất 0.3, đánh dấu là noise) — mô phỏng mí che;
-          \item \textbf{làm mờ}, \textbf{đổi độ sáng và tương phản} — mô phỏng khác biệt camera.
+          \item \textbf{mí giả} (xác suất 0.3) — mô phỏng mí che;
+          \item \textbf{làm mờ}, \textbf{đổi độ sáng và tương phản} — mô phỏng khác biệt khi chụp.
         \end{itemize}
+  \item \textbf{Embedder tự thiết kế:} AdamW lr $10^{-4}$ (head ArcFace $\times10$), weight decay $5\cdot10^{-4}$,
+        warmup 3 epoch rồi cosine, \textbf{30 epoch}, batch 128, AMP (ArcFace tính ở fp32). Mỗi 2 epoch chấm EER
+        trên val và giữ checkpoint tốt nhất; đường cong val gần như phẳng ở cuối (Hình~\ref{fig:train_embed}).
+  \item \textbf{Fine-tune ArcIris:} head ArcFace được \textbf{khởi tạo bằng embedding trung bình của từng lớp}
+        tính từ mạng pretrain (thay vì ngẫu nhiên), để những epoch đầu không phá các đặc trưng sẵn có. AdamW
+        (weight decay $5\cdot10^{-4}$), head lr $10^{-3}$, warmup 1 epoch rồi cosine, batch 32, AMP; chấm EER trên
+        val mỗi epoch và giữ checkpoint tốt nhất (khoảng 3.2 phút mỗi epoch trên RTX 3060). Ba lịch học đã được
+        thử (Hình~\ref{fig:train_arciris}, Bảng~\ref{tab:embedders}); chọn \textbf{lr $\mathbf{5\cdot10^{-5}}$, 30
+        epoch}, checkpoint tốt nhất ở epoch 20.
 \end{itemize}
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{train_embed.pdf}
-\caption[Đường cong train embedder]{Đường cong train embedder, cấu hình chốt (OS32, conv $1\times1$ 16 kênh, 512 chiều, seed 42)
-cho 3 backbone. Trái: loss ArcFace trên tập train; giữa: EER trên Thousand val (trục log, chấm mỗi 2 epoch); phải:
-Rank-1 trên val. Chấm tròn: checkpoint được giữ (EER val thấp nhất). MobileNetV3 và EfficientNet-B0 hội tụ sau khoảng
-15--20 epoch và gần như phẳng về sau; ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn.}
+\caption[Đường cong train embedder tự thiết kế]{Đường cong train của hai embedder tự thiết kế (OS32, Conv $1\times1$ 16 kênh, 512 chiều,
+seed 42). Trái: loss ArcFace trên tập train; giữa: EER trên Thousand val (trục log, chấm mỗi 2 epoch); phải:
+Rank-1 trên val. Chấm tròn: checkpoint được giữ (EER val thấp nhất). MobileNetV3 hội tụ sau khoảng 15--20 epoch và
+gần như phẳng về sau; ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn.}
 \label{fig:train_embed}
 \end{figure}
-
-\Needspace{10\baselineskip}
-\subsection{Ablation}
-Mọi lựa chọn dựa trên Thousand val (100 người), 30 epoch. Chỉ số là FNIR @ FPIR 1\% (\%), gallery 5 ảnh mỗi mắt;
-thấp hơn là tốt hơn. ``Conv $1\times1$'': giảm kênh của từng ô xuống 16 rồi nối các ô (giữ vị trí); ``GAP'': gộp
-mọi ô. Các cột cấu hình chạy seed 42; hai cột cuối là trung bình $\pm$ độ lệch chuẩn của 3 seed (42, 43, 44), cột
-Fusion là kết hợp với IrisCode (mục~\ref{sec:matching}).
-
-\begin{table}[H]
-\centering
-\caption{Ablation embedder trên Thousand val (FNIR @ FPIR 1\%, \%)}
-\footnotesize
-\setlength{\tabcolsep}{2.5pt}
-\begin{tabularx}{\linewidth}{|l|C|C|C|C|c|c|}
-\hline
-\multirow{2}{*}{Backbone} & \multicolumn{2}{c|}{OS16, 256 chiều} & OS32, 256 & OS32, 512 & \multicolumn{2}{c|}{OS32, 512, 3 seed} \\
-\cline{2-7}
- & GAP & Conv $1\times1$ & Conv $1\times1$ & Conv $1\times1$ & Embedder & Fusion \\
-\hline
-MobileNetV3 & 22.52 & 11.36 & 9.15 & \textbf{7.73} & $7.84\pm0.94$ & $\mathbf{2.23\pm0.02}$ \\
-\hline
-EfficientNet-B0 & 23.44 & 8.65 & 11.28 & \textbf{6.56} & $\mathbf{6.91\pm1.65}$ & $2.27\pm0.05$ \\
-\hline
-ResNet34 & 32.37 & 18.40 & 26.36 & 19.96 & -- & -- \\
-\hline
-\end{tabularx}
-\end{table}
-
-\noindent Ngoài bảng, Conv $1\times1$ với nhiều kênh hơn mỗi ô cũng đã được chạy và đều kém hơn 16 kênh: 64 kênh ở
-OS16 (MobileNetV3 16.09, EfficientNet-B0 14.84, ResNet34 20.27) và 32, 64 kênh ở OS32, 512 chiều (MobileNetV3
-11.59 và 10.63).
-
-\paragraph{Kết luận ablation.}
-\begin{itemize}
-  \item \textbf{Giữ vị trí các ô (Conv $1\times1$) thay cho GAP là thay đổi lớn nhất:} FNIR giảm khoảng một nửa ở
-        cả ba backbone (MobileNetV3 22.52 $\rightarrow$ 11.36). Điều này khớp với nhận định ở trên: thông tin
-        nhận dạng nằm ở vị trí vân, GAP làm mất nó.
-  \item \textbf{16 kênh mỗi ô là đủ:} thêm kênh (32, 64) làm vector dài hơn mà không cải thiện, thậm chí kém đi.
-  \item \textbf{OS32 với embedding 512 chiều tốt nhất} (MobileNetV3: 11.36 $\rightarrow$ 9.15 $\rightarrow$
-        7.73).
-  \item \textbf{ResNet34 kém ở mọi cấu hình} và nặng gấp khoảng 7 lần (21.6M so với 3.3M tham số), nên bị loại.
-  \item \textbf{EfficientNet-B0 và MobileNetV3 ngang nhau} ở cấu hình cuối: chênh lệch của embedder nằm trong
-        mức dao động giữa các seed (độ lệch chuẩn 0.94--1.65 điểm), còn sau fusion thì gần như bằng nhau
-        (2.23 so với 2.27). Chọn \textbf{MobileNetV3} vì nhẹ và nhanh hơn.
-  \item Dao động giữa các seed của embedder đơn lẻ khá lớn, nhưng fusion gần như triệt tiêu dao động này
-        ($\pm0.02$--$0.05$), nên kết quả cuối của hệ thống ổn định.
-\end{itemize}
-
-\Needspace{10\baselineskip}
-\subsection{ArcIris: embedder pretrain trên ảnh mống mắt}
-\label{sec:arciris}
-MobileNetV3 ở trên chỉ được pretrain trên ImageNet (ảnh màu thông thường), nên toàn bộ kiến thức về vân mống mắt
-phải học từ 700 người Thousand train. Để kiểm tra giới hạn này, embedder thứ hai được thử là \textbf{ArcIris}
-(nhóm CVRL, Đại học Notre Dame, 2026): một mạng đã được train sẵn để nhận dạng mống mắt.
-\begin{itemize}
-  \item \textbf{Kiến trúc:} iResNet-100 (backbone của ArcFace cho khuôn mặt), 85.9M tham số, embedding 512 chiều.
-  \item \textbf{Dữ liệu pretrain:} chỉ các bộ ảnh NIR của Notre Dame (camera LG2200, LG4000, AD100), \textbf{không
-        có ảnh CASIA}, nên không có người nào của Thousand lọt vào dữ liệu pretrain.
-  \item \textbf{Đầu vào:} dùng thẳng dải $64\times512$ của pipeline này (ảnh gốc, không CLAHE), chuẩn hoá
-        $(x/255 - 0.5)/0.5$, chép thành 3 kênh, \textbf{không che noise}, không dịch cột khi so khớp. Điểm là
-        cosine giữa hai embedding.
-  \item \textbf{Giấy phép:} trọng số chỉ được dùng cho nghiên cứu (có trích dẫn); dùng thương mại phải thoả thuận
-        riêng với tác giả.
-\end{itemize}
-
-\paragraph{Fine-tune trên Thousand train.} Cùng 1400 lớp và loss ArcFace ($s=64$, $m=0.5$) như MobileNetV3. Head
-ArcFace được \textbf{khởi tạo bằng embedding trung bình của từng lớp} tính từ mạng pretrain (thay vì ngẫu nhiên),
-để những epoch đầu không phá các đặc trưng sẵn có. AdamW (weight decay $5\cdot10^{-4}$), head lr $10^{-3}$, warmup 1 epoch rồi cosine, batch 32, AMP,
-cùng augment như MobileNetV3; chấm EER trên val mỗi epoch và giữ checkpoint tốt nhất. Hai lịch học đã được thử
-(Hình~\ref{fig:train_arciris}); chọn \textbf{lr $\mathbf{5\cdot10^{-5}}$, 20 epoch} vì tốt hơn trên val ở mọi
-chỉ số (khoảng 3.2 phút mỗi epoch trên RTX 3060). Che vùng noise khi fine-tune cũng đã được thử: trên Thousand
-không cải thiện, còn trên Interval (ảnh sáng hơn hẳn) model bị hỏng hoàn toàn, nên không dùng.
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{train_arciris.pdf}
-\caption[Đường cong fine-tune ArcIris]{Fine-tune ArcIris trên Thousand train với hai lịch học. Trái: loss ArcFace;
-giữa: EER trên Thousand val; phải: FNIR @ FPIR 1\% trên val (cả hai trục log, chấm mỗi epoch). Chấm tròn: checkpoint
-được giữ (EER val thấp nhất). Nét chấm: ArcIris chưa fine-tune; nét đứt: MobileNetV3 (cấu hình chốt). Ngay sau epoch
-đầu tiên, ArcIris đã tốt hơn MobileNetV3 train 30 epoch.}
+\caption[Đường cong fine-tune ArcIris]{Fine-tune ArcIris trên Thousand train với ba lịch học. Trái: loss ArcFace;
+giữa: EER trên Thousand val; phải: FNIR @ FPIR 1\% trên val (cả hai trục log, chấm mỗi epoch). Nét chấm: ArcIris chưa
+fine-tune; nét đứt: MobileNetV3 (cấu hình chốt). Ngay sau epoch đầu tiên, ArcIris đã tốt hơn MobileNetV3 train 30
+epoch; lịch 30 epoch tiếp tục giảm EER đến khoảng epoch 20 rồi chững lại.}
 \label{fig:train_arciris}
 \end{figure}
 
+\Needspace{10\baselineskip}
+\subsection{Ablation embedder tự thiết kế}
+Mọi lựa chọn dựa trên Thousand val (100 người), 30 epoch, cùng đầu vào cố định. Chỉ số là FNIR @ FPIR 1\% (\%),
+gallery 5 ảnh mỗi mắt; thấp hơn là tốt hơn. ``Conv $1\times1$'': giảm kênh của từng ô xuống 16 rồi nối các ô (giữ
+vị trí); ``GAP'': gộp mọi ô. Các cột cấu hình chạy seed 42; cột cuối là trung bình $\pm$ độ lệch chuẩn của 3 seed
+(42, 43, 44).
+
 \begin{table}[H]
 \centering
-\caption{So sánh embedder trên Thousand val}
+\caption{Ablation embedder tự thiết kế trên Thousand val (FNIR @ FPIR 1\%, \%)}
 \small
-\begin{tabularx}{\linewidth}{|L|c|c|c|c|}
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{|l|C|C|C|C|c|}
 \hline
-Embedder & FNIR @ FPIR 1\% (\%) & EER (\%) & FRR @ FAR $10^{-4}$ (\%) & Rank-1 (\%) \\
+\multirow{2}{*}{Backbone} & \multicolumn{2}{c|}{OS16, 256 chiều} & OS32, 256 & OS32, 512 & OS32, 512 \\
+\cline{2-6}
+ & GAP & Conv $1\times1$ & Conv $1\times1$ & Conv $1\times1$ & 3 seed \\
 \hline
-MobileNetV3 (ImageNet, train trên Thousand) & 7.73 & 1.11 & 8.78 & 98.0 \\
+MobileNetV3 (3.3M) & 13.43 & 6.67 & 9.05 & \textbf{5.96} & $7.21\pm1.17$ \\
 \hline
-ArcIris chưa fine-tune & 2.51 & 0.78 & 4.30 & 98.8 \\
-\hline
-ArcIris fine-tune, lr $2\cdot10^{-5}$, 10 epoch & 1.59 & 0.53 & 1.91 & 99.1 \\
-\hline
-\textbf{ArcIris fine-tune, lr $\mathbf{5\cdot10^{-5}}$, 20 epoch} & \textbf{1.33} & \textbf{0.31} & \textbf{1.30} & \textbf{99.1} \\
-\hline
-\multicolumn{5}{|l|}{\emph{Kết hợp với IrisCode (mục~\ref{sec:matching})}} \\
-\hline
-Fusion MobileNetV3 + IrisCode & 2.23 & 0.55 & 2.67 & 98.9 \\
-\hline
-\textbf{Fusion ArcIris fine-tune + IrisCode} & \textbf{1.03} & \textbf{0.30} & \textbf{1.01} & 98.9 \\
+ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & -- \\
 \hline
 \end{tabularx}
 \end{table}
 
+\noindent Ngoài bảng, Conv $1\times1$ với nhiều kênh hơn mỗi ô cũng đã được chạy: 64 kênh ở OS16 (MobileNetV3
+11.39, ResNet34 12.36) và 32, 64 kênh ở OS32, 512 chiều (MobileNetV3 6.99 và 6.19).
+
+\paragraph{Kết luận ablation.}
+\begin{itemize}
+  \item \textbf{Giữ vị trí các ô (Conv $1\times1$) thay cho GAP là thay đổi lớn nhất:} FNIR giảm khoảng một nửa ở
+        cả hai backbone (MobileNetV3 13.43 $\rightarrow$ 6.67, ResNet34 21.77 $\rightarrow$ 13.67). Điều này khớp
+        với nhận định ở trên: thông tin nhận dạng nằm ở vị trí vân, GAP làm mất nó.
+  \item \textbf{512 chiều tốt hơn 256 chiều} ở OS32 (MobileNetV3 9.05 $\rightarrow$ 5.96, ResNet34 18.16
+        $\rightarrow$ 12.03): với 16 kênh mỗi ô, 512 chiều đúng bằng kích thước vector nối $16\times2\times16$, nên
+        Linear không phải nén thêm thông tin.
+  \item \textbf{Số kênh mỗi ô và output stride ít ảnh hưởng:} ở OS32, 512 chiều, 16 / 32 / 64 kênh cho 5.96 / 6.99
+        / 6.19; OS16 với 16 kênh (6.67) cũng gần OS32. Các chênh lệch này nhỏ hơn dao động giữa các seed (độ lệch
+        chuẩn 1.17 điểm), nên không phân biệt được; chọn \textbf{OS32, 16 kênh, 512 chiều} vì vector gọn và
+        nhẹ nhất.
+  \item \textbf{ResNet34 kém ở mọi cấu hình} (khoảng gấp đôi FNIR) dù nặng gấp khoảng 6.5 lần, nên
+        \textbf{MobileNetV3} được chọn làm embedder tự thiết kế.
+  \item Dao động giữa các seed khá lớn (5.96--8.28) do val chỉ có 100 người: ở FPIR 1\%, mỗi probe bị từ chối
+        thêm làm FNIR đổi khoảng 0.13 điểm.
+\end{itemize}
+
+\Needspace{10\baselineskip}
+\subsection{So sánh các embedder}
+\begin{table}[H]
+\centering
+\caption{So sánh các embedder trên Thousand val}
+\label{tab:embedders}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|}
+\hline
+Embedder & FNIR (\%) & EER (\%) & FRR @ $10^{-4}$ (\%) & Rank-1 (\%) & Tham số & CPU (ms) \\
+\hline
+MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
+\hline
+ResNet34 (ImageNet, train trên Thousand) & 12.03 & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
+\hline
+ArcIris chưa fine-tune & 2.51 & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
+\hline
+ArcIris fine-tune, lr $2\cdot10^{-5}$, 10 epoch & 1.59 & 0.53 & 1.91 & 99.1 & 85.9M & 164 \\
+\hline
+ArcIris fine-tune, lr $5\cdot10^{-5}$, 20 epoch & 1.33 & 0.31 & 1.30 & 99.1 & 85.9M & 164 \\
+\hline
+\textbf{ArcIris fine-tune, lr $\mathbf{5\cdot10^{-5}}$, 30 epoch} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
+\hline
+\end{tabularx}
+\end{table}
+\noindent FNIR là FNIR @ FPIR 1\%; FRR @ $10^{-4}$ là FRR @ FAR $10^{-4}$. CPU: thời gian embed 1 ảnh, 4 luồng.
+
 \paragraph{Nhận xét.}
 \begin{itemize}
   \item \textbf{Pretrain trên ảnh mống mắt là yếu tố quyết định.} Chưa fine-tune, ArcIris đã có FNIR thấp hơn
-        MobileNetV3 khoảng 3 lần (2.51\% so với 7.73\%), dù chưa từng thấy ảnh CASIA. Fine-tune trên Thousand giảm
-        thêm khoảng một nửa (1.33\%).
-  \item \textbf{ArcIris fine-tune một mình đã tốt hơn fusion MobileNetV3 + IrisCode} (1.33\% so với 2.23\%), và kết
-        hợp thêm IrisCode vẫn giảm tiếp (1.03\%).
-  \item \textbf{Cái giá là tốc độ:} trên CPU (4 luồng, 1 ảnh), ArcIris mất khoảng 164\,ms mỗi ảnh so với 6\,ms của
-        MobileNetV3, và nặng gấp khoảng 26 lần (85.9M so với 3.3M tham số).
-  \item Từ đây, \textbf{embedder của hệ thống cuối là ArcIris fine-tune (lr $5\cdot10^{-5}$, 20 epoch)}.
-        MobileNetV3 được giữ trong các bảng kết quả để so sánh.
+        MobileNetV3 hơn 2 lần (2.51\% so với 5.96\%), dù chưa từng thấy ảnh CASIA. Fine-tune trên Thousand giảm
+        thêm hơn một nửa (1.09\%).
+  \item \textbf{Lịch fine-tune:} lr $5\cdot10^{-5}$ tốt hơn $2\cdot10^{-5}$ ở mọi chỉ số; kéo dài từ 20 lên 30 epoch
+        (checkpoint tốt nhất ở epoch 20 của lịch 30 epoch, khi lr còn cao hơn) giảm thêm FNIR trên val.
+  \item \textbf{Cái giá là tốc độ:} trên CPU, ArcIris mất khoảng 164\,ms mỗi ảnh so với 6\,ms của MobileNetV3, và
+        nặng gấp khoảng 26 lần.
+  \item Từ đây, \textbf{embedder của hệ thống cuối là ArcIris fine-tune (lr $5\cdot10^{-5}$, 30 epoch)}.
+        MobileNetV3 và ResNet34 được giữ trong các bảng kết quả để so sánh.
 \end{itemize}
 
 \Needspace{14\baselineskip}
 %==============================================================================
-\section{So khớp, fusion và chọn ngưỡng}
+\section{So khớp và chọn ngưỡng}
 \label{sec:matching}
 %==============================================================================
 \Needspace{10\baselineskip}
-\subsection{IrisCode}
-IrisCode là phương pháp kinh điển của Daugman, được giữ lại vừa làm baseline vừa để kết hợp: lọc log-Gabor theo
-chiều góc trên dải $64\times256$ (bước sóng 24, $\sigma/f = 0.5$), mã hoá mỗi điểm bằng 2 bit pha, so khớp bằng
-khoảng cách Hamming trên các bit dùng được, thử dịch $\pm10$ cột ($\approx\pm14^\circ$) để bù xoay đầu. IrisCode
-không cần train nên không phụ thuộc camera. Số bit so được $n$ (giao hai mask, ở phép dịch tốt nhất) khác nhau giữa
-các cặp, nên HD được chuẩn hoá theo Daugman trước khi dùng làm điểm:
+\subsection{Điểm so khớp}
+Điểm giữa hai ảnh là \textbf{cosine} giữa hai embedding (đã chuẩn hoá L2), trong khoảng $[-1, 1]$; cùng một mắt cho
+điểm cao, hai mắt khác nhau cho điểm quanh 0. Không dịch cột khi so khớp: augment dịch vòng lúc train đã giúp
+embedding chịu được xoay đầu nhỏ, và thử dịch $\pm8$, $\pm16$ cột khi so khớp không cải thiện trên val.
+
+\Needspace{10\baselineskip}
+\subsection{Baseline: IrisCode}
+IrisCode là phương pháp kinh điển của Daugman, không cần train, được dùng làm baseline: lọc log-Gabor theo chiều
+góc trên dải $64\times256$ (bước sóng 24, $\sigma/f = 0.5$), mã hoá mỗi điểm bằng 2 bit pha, so khớp bằng khoảng
+cách Hamming (HD) trên các bit không bị noise che, thử dịch $\pm10$ cột ($\approx\pm14^\circ$) để bù xoay đầu. Số
+bit so được $n$ (giao hai mask, ở phép dịch tốt nhất) khác nhau giữa các cặp, nên HD được chuẩn hoá theo Daugman
+trước khi dùng làm điểm:
 \[
 \text{điểm}_\text{IrisCode} = 1 - \Big(0.5 - (0.5 - \text{HD})\sqrt{n / n_\text{ref}}\Big),
 \]
-với $n_\text{ref} = 20\,864$ bit (trung vị trên val, giữ nguyên cho mọi tập). Cặp so được ít bit (mí che nhiều) bị kéo
-về 0.5 — mức ``ngẫu nhiên'' — để không ăn may ra điểm tốt.
-
-\Needspace{10\baselineskip}
-\subsection{Fusion}
-Hệ thống cuối kết hợp ArcIris fine-tune với IrisCode; cách kết hợp giống hệt với MobileNetV3 (dòng ``Fusion
-MobileNetV3'' trong các bảng). Embedder (cosine) và IrisCode (1 $-$ Hamming) cho điểm trên hai thang khác nhau. Để cộng được, mỗi điểm được chuẩn
-hoá z theo phân bố điểm của các cặp khác người (impostor):
-\[
-z = \frac{\text{điểm} - \mu_\text{impostor}}{\sigma_\text{impostor}}, \qquad
-\text{điểm fusion} = 0.5\,z_\text{embedder} + 0.5\,z_\text{IrisCode}.
-\]
-Sau chuẩn hoá, cả hai điểm cùng có nghĩa ``cách phân bố người lạ bao nhiêu độ lệch chuẩn''. Trọng số 0.5 là điểm
-tốt nhất trên val với MobileNetV3 (FNIR thay đổi trơn theo trọng số, đáy ở 0.5) và được giữ nguyên cho ArcIris.
+với $n_\text{ref} = 20\,864$ bit (trung vị trên val). Cặp so được ít bit (mí che nhiều) bị kéo về 0.5 — mức
+``ngẫu nhiên'' — để không ăn may ra điểm tốt.
 
 \Needspace{10\baselineskip}
 \subsection{Chọn ngưỡng}
@@ -702,31 +696,26 @@ theo tỉ lệ nhận nhầm của từng cặp (ảnh, danh tính khác ngườ
 \]
 Có hai nguồn để ước lượng tỉ lệ này:
 \begin{itemize}
-  \item \textbf{Từ val:} dùng các cặp trên Thousand val, rồi giữ nguyên ngưỡng (và $\mu,\sigma$ của fusion) cho
-        tập khác. Đây là cách làm phổ biến, nhưng giả định tập triển khai có phân bố điểm giống val.
+  \item \textbf{Từ val:} dùng các cặp trên Thousand val, rồi giữ nguyên ngưỡng cho tập khác. Đây là cách làm phổ
+        biến, nhưng giả định tập triển khai có phân bố điểm giống val.
   \item \textbf{Hiệu chỉnh từ gallery:} chỉ dùng ảnh gallery của chính hệ thống (ảnh gallery so với danh tính của
-        người khác) để ước lượng phân bố impostor, từ đó tính cả ngưỡng lẫn $\mu,\sigma$ của fusion. Cách này
-        không cần nhãn thêm, tính lại được mỗi khi đăng ký thêm người, và tự thích nghi khi đổi camera.
+        người khác) để ước lượng phân bố điểm của người lạ, từ đó tính ngưỡng. Cách này không cần tập val có nhãn,
+        tính lại được mỗi khi đăng ký thêm người, và tự thích nghi khi phân bố điểm thay đổi (ví dụ đổi camera).
 \end{itemize}
 
 \paragraph{Cách tính cụ thể.}
 \begin{itemize}
-  \item \textbf{Điểm theo danh tính:} probe so với mỗi danh tính (một mắt) lấy \textbf{max} qua các ảnh gallery của
-        danh tính đó (5 ảnh).
+  \item \textbf{Điểm theo danh tính:} probe so với mỗi danh tính (một mắt) lấy \textbf{max} qua 5 ảnh gallery của
+        danh tính đó.
   \item \textbf{Quyết định:} nếu điểm của danh tính top-1 $\ge$ ngưỡng thì nhận là danh tính đó, ngược lại từ chối
         (người lạ).
   \item \textbf{Ngưỡng:} mỗi ảnh gallery được so với các danh tính của \emph{người khác} (theo cùng quy tắc max),
         cho một tập điểm impostor; ngưỡng là phân vị $1 - \text{FAR}^{*}$ của tập này. Ví dụ $K = 400$ mắt,
         FPIR 1\% $\Rightarrow \text{FAR}^{*} \approx 2.5\cdot10^{-5}$: mỗi cặp (ảnh, danh tính) chỉ được nhận nhầm
         khoảng 1 lần trên 40\,000.
-  \item \textbf{Chỉ có một ngưỡng trong hệ thống cuối:} ngưỡng đặt trên \textbf{điểm fusion}; IrisCode và embedder
-        không có ngưỡng riêng, HD và cosine chỉ đóng góp qua điểm z. Một ảnh có HD hơi kém nhưng cosine rất tốt vẫn
-        có thể được nhận, và ngược lại. Ngưỡng riêng của IrisCode (trên điểm chuẩn hoá ở trên, không phải ngưỡng HD
-        cố định kiểu 0.32) và của embedder chỉ dùng khi đánh giá từng cách riêng lẻ (các dòng IrisCode / Embedder
-        trong bảng kết quả), tính theo đúng cách trên.
-  \item \textbf{Vì sao FPIR thật hơi vượt mục tiêu} (hệ thống cuối 1.13--1.16\%, fusion MobileNetV3 1.39--1.61\%, so với 1\%): công thức $\text{FAR}^{*}$ giả định
-        $K$ lần so sánh của một người lạ là độc lập, trong khi thực tế chúng tương quan (cùng một ảnh probe), và phân
-        bố impostor được ước lượng từ ảnh gallery chứ không phải probe thật (chất lượng ảnh probe có thể khác ảnh gallery).
+  \item \textbf{Vì sao FPIR thật lệch khỏi mục tiêu} (0.9--1.8\% so với 1\%, Bảng~\ref{tab:openset}): công thức
+        $\text{FAR}^{*}$ giả định $K$ lần so sánh của một người lạ là độc lập, trong khi thực tế chúng tương quan
+        (cùng một ảnh probe), và phân bố impostor được ước lượng từ ảnh gallery chứ không phải probe thật.
 \end{itemize}
 
 \Needspace{14\baselineskip}
@@ -735,81 +724,54 @@ Có hai nguồn để ước lượng tỉ lệ này:
 %==============================================================================
 \Needspace{10\baselineskip}
 \subsection{Nhận dạng tập mở}
-Dòng in đậm là hệ thống cuối; các dòng khác để so sánh. ``ArcIris ft'' là fine-tune trên Thousand train (mục~\ref{sec:arciris}). Cột ``ngưỡng trên tập'' đặt ngưỡng ngay trên tập test (biết trước người lạ, không
-dùng được thực tế, chỉ để so sánh khả năng phân tách của các phương pháp); hai cột sau là ngưỡng dùng được thật,
-kèm FPIR thật đạt được (mục tiêu 1\%). \textbf{Cột cuối (hiệu chỉnh từ gallery) là cách đề xuất khi triển khai.}
+Thousand test: 200 người (400 mắt), mỗi lần chia 50 người làm người lạ. Dòng in đậm là hệ thống cuối. Cột ``ngưỡng
+trên tập'' đặt ngưỡng ngay trên tập test (biết trước người lạ, không dùng được thực tế, chỉ để so sánh khả năng
+phân tách), kèm khoảng tin cậy 95\% (bootstrap theo người); hai cột sau là ngưỡng dùng được thật, kèm FPIR thật
+đạt được (mục tiêu 1\%). \textbf{Cột cuối (hiệu chỉnh từ gallery) là cách dùng khi triển khai.}
 \begin{table}[H]
 \centering
-\caption{Nhận dạng tập mở trên tập test}
+\caption{Nhận dạng tập mở trên Thousand test (FNIR @ FPIR 1\%)}
+\label{tab:openset}
 \small
-\begin{tabularx}{\linewidth}{|L|l|c|c|c|}
+\begin{tabularx}{\linewidth}{|L|c|c|c|}
 \hline
- & & FNIR (\%) & \multicolumn{2}{c|}{FNIR / FPIR thật (\%)} \\
-\cline{4-5}
-Tập & Cách & ngưỡng trên tập & ngưỡng val & hiệu chỉnh gallery \\
+ & FNIR (\%), ngưỡng trên tập & \multicolumn{2}{c|}{FNIR / FPIR thật (\%)} \\
+\cline{3-4}
+Phương pháp & [KTC 95\%] & ngưỡng val & hiệu chỉnh gallery \\
 \hline
-Thousand test & IrisCode (baseline) & 5.77 & 6.98 / 0.58 & 5.39 / 1.61 \\
-\cline{2-5}
-(200 người) & MobileNetV3 & 9.08 & 7.77 / 1.86 & 8.73 / 1.44 \\
-\cline{2-5}
- & Fusion MobileNetV3 & 3.29 & 3.38 / 1.11 & 3.29 / 1.39 \\
-\cline{2-5}
- & ArcIris chưa ft & 3.19 & 3.06 / 1.29 & 3.03 / 1.56 \\
-\cline{2-5}
- & ArcIris ft & 1.53 & 1.37 / 1.29 & 1.63 / 0.88 \\
-\cline{2-5}
- & \textbf{Fusion ArcIris ft} & \textbf{1.27} & 1.09 / 1.87 & \textbf{1.25 / 1.16} \\
+IrisCode (baseline) & 5.77 [3.66, 8.80] & 6.98 / 0.58 & 5.39 / 1.61 \\
 \hline
-Interval & IrisCode (baseline) & 1.35 & 2.15 / 0.06 & 1.36 / 1.05 \\
-\cline{2-5}
-(249 người, camera lạ) & MobileNetV3 & 5.41 & 2.10 / 20.44 & 4.69 / 1.77 \\
-\cline{2-5}
- & Fusion MobileNetV3 & 1.26 & 1.26 / 1.58 & 1.24 / 1.61 \\
-\cline{2-5}
- & ArcIris chưa ft & 1.09 & 1.08 / 1.35 & 1.11 / 1.04 \\
-\cline{2-5}
- & ArcIris ft & 1.02 & 0.99 / 17.47 & 1.14 / 0.90 \\
-\cline{2-5}
- & \textbf{Fusion ArcIris ft} & \textbf{0.86} & 0.82 / 2.04 & \textbf{0.83 / 1.13} \\
+MobileNetV3 & 6.50 [3.67, 10.47] & 5.74 / 1.72 & 5.80 / 1.73 \\
+\hline
+ResNet34 & 12.85 [8.20, 17.20] & 13.43 / 0.85 & 11.29 / 1.77 \\
+\hline
+ArcIris chưa fine-tune & 3.19 [1.67, 5.27] & 3.06 / 1.29 & 3.03 / 1.55 \\
+\hline
+\textbf{ArcIris fine-tune} & \textbf{1.37 [0.53, 2.53]} & 1.21 / 1.50 & \textbf{1.54 / 0.88} \\
 \hline
 \end{tabularx}
 \end{table}
 
 \Needspace{10\baselineskip}
 \subsection{Xác thực 1:1 và nhận dạng tập đóng}
-FTE: Thousand test 0\%, Interval 0.25\%.
+FTE trên Thousand test: 0\% (mọi mắt đều đăng ký được).
 \begin{table}[H]
 \centering
-\caption{Xác thực 1:1 và nhận dạng tập đóng trên tập test}
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabularx}{\linewidth}{|L|l|c|c|c|c|}
+\caption{Xác thực 1:1 và nhận dạng tập đóng trên Thousand test}
+\small
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|}
 \hline
-Tập & Cách & Rank-1 (\%) & EER (\%) & FRR @ FAR $10^{-3}$ (\%) & FRR @ FAR $10^{-4}$ (\%) \\
+Phương pháp & Rank-1 (\%) & EER (\%) & FRR @ FAR $10^{-3}$ (\%) & FRR @ FAR $10^{-4}$ (\%) \\
 \hline
-Thousand test & IrisCode (baseline) & 97.55 & 1.09 & 2.79 & 5.55 \\
-\cline{2-6}
-(200 người) & MobileNetV3 & 97.25 & 1.14 & 3.26 & 7.15 \\
-\cline{2-6}
- & Fusion MobileNetV3 & 98.25 & 0.43 & 1.05 & 2.13 \\
-\cline{2-6}
- & ArcIris chưa ft & 98.75 & 0.57 & 1.20 & 2.35 \\
-\cline{2-6}
- & ArcIris ft & 99.00 & 0.16 & 0.21 & 0.57 \\
-\cline{2-6}
- & \textbf{Fusion ArcIris ft} & \textbf{99.05} & \textbf{0.14} & \textbf{0.17} & \textbf{0.42} \\
+IrisCode (baseline) & 97.55 & 1.09 & 2.79 & 5.55 \\
 \hline
-Interval & IrisCode (baseline) & 99.20 & 0.43 & 0.70 & 1.68 \\
-\cline{2-6}
-(249 người, camera lạ) & MobileNetV3 & 98.24 & 1.33 & 4.55 & 9.36 \\
-\cline{2-6}
- & Fusion MobileNetV3 & 99.31 & 0.31 & 0.56 & 1.10 \\
-\cline{2-6}
- & ArcIris chưa ft & 99.15 & 0.51 & 0.74 & 1.05 \\
-\cline{2-6}
- & ArcIris ft & 99.15 & 0.40 & 0.52 & 1.17 \\
-\cline{2-6}
- & \textbf{Fusion ArcIris ft} & \textbf{99.31} & \textbf{0.11} & \textbf{0.11} & \textbf{0.29} \\
+MobileNetV3 & 98.20 & 0.86 & 2.70 & 5.83 \\
+\hline
+ResNet34 & 96.45 & 1.63 & 5.65 & 12.30 \\
+\hline
+ArcIris chưa fine-tune & 98.75 & 0.57 & 1.20 & 2.35 \\
+\hline
+\textbf{ArcIris fine-tune} & \textbf{99.00} & \textbf{0.15} & \textbf{0.20} & \textbf{0.55} \\
 \hline
 \end{tabularx}
 \end{table}
@@ -817,56 +779,42 @@ Interval & IrisCode (baseline) & 99.20 & 0.43 & 0.70 & 1.68 \\
 \Needspace{10\baselineskip}
 \subsection{Phân tích}
 \begin{itemize}
-  \item \textbf{Embedder pretrain trên ảnh mống mắt thay đổi kết quả nhiều nhất.} Trên Thousand test, ArcIris
-        chưa fine-tune đã ngang fusion MobileNetV3 + IrisCode (FNIR 3.03\% so với 3.29\%, ngưỡng hiệu chỉnh từ
-        gallery); fine-tune trên Thousand train giảm tiếp xuống 1.63\%, thấp hơn IrisCode baseline (5.39\%) hơn 3 lần.
-  \item \textbf{Fusion với IrisCode vẫn có ích.} Hệ thống cuối giảm FNIR khoảng 77\% so với IrisCode (1.25\% so
-        với 5.39\%) và tốt hơn ArcIris ft đơn lẻ ở mọi chỉ số 1:1 trên cả hai tập: trên Interval, FRR @ FAR
-        $10^{-4}$ giảm từ 1.17\% xuống 0.29\%. Lý do vẫn như trước: embedder là đặc trưng học, IrisCode là đặc
-        trưng pha thủ công, hai cách sai ở những ảnh khác nhau.
-  \item \textbf{Đổi camera làm trôi thang điểm của embedder.} Dùng ngưỡng val trên Interval, ArcIris ft nhận nhầm
-        17\% người lạ, MobileNetV3 20\%: hệ thống sẽ không dùng được. Fine-tune trên Thousand làm ArcIris khớp
-        với camera Thousand hơn, nên lệch nhiều hơn bản chưa fine-tune (1.35\%). Khả năng phân tách thì vẫn tốt (FNIR
-        1.02\% khi đặt ngưỡng đúng), tức vấn đề nằm ở \emph{thang điểm}, không phải ở đặc trưng. Hiệu chỉnh từ
-        gallery đưa FPIR thật về 0.9--1.8\% mà FNIR gần như không đổi.
-  \item \textbf{Trên camera lạ, ArcIris ft đơn lẻ chỉ nhỉnh hơn IrisCode} ở chế độ 1:1 (FRR @ FAR $10^{-4}$
-        1.17\% so với 1.68\%, EER 0.40\% so với 0.43\%), trong khi trên Thousand nó hơn hẳn (0.57\% so với 5.55\%):
-        phần lợi của fine-tune chủ yếu nằm ở camera đã thấy khi train. Sau fusion thì tốt hơn cả hai (0.29\%).
-  \item \textbf{Số ảnh gallery} mỗi mắt (val, fusion MobileNetV3, cùng 3 ảnh probe cuối): 2 ảnh 6.25\%, 4 ảnh
-        5.21\%, 5 ảnh 3.29\%, 7 ảnh 3.07\%. Đăng ký nhiều ảnh hơn giúp rõ rệt; từ 5 ảnh trở lên mức giảm chậm lại,
-        nên Thousand dùng 5 ảnh gallery. Đây cũng là gợi ý cho quy trình đăng ký khi triển khai.
-  \item \textbf{Lưu ý khi đọc số:} Interval dùng gallery 2 ảnh, Thousand dùng 5 ảnh, nên hai tập không so trực
-        tiếp được với nhau. Với hệ thống cuối, FPIR thật khi hiệu chỉnh từ gallery hơi vượt mục tiêu (1.13--1.16\%
-        so với 1\%) trên cả hai tập.
+  \item \textbf{ArcIris fine-tune tốt nhất ở mọi chỉ số.} FNIR 1.54\% so với 5.39\% của IrisCode (ngưỡng hiệu chỉnh
+        từ gallery); khoảng tin cậy của hai phương pháp không chồng nhau ([0.53, 2.53] so với [3.66, 8.80]), nên
+        chênh lệch là thật chứ không do 200 người test. Ở chế độ 1:1, FRR @ FAR $10^{-4}$ giảm khoảng 10 lần
+        (5.55\% $\rightarrow$ 0.55\%).
+  \item \textbf{Pretrain trên ảnh mống mắt thay đổi kết quả nhiều nhất.} ArcIris chưa fine-tune đã tốt hơn cả IrisCode
+        lẫn MobileNetV3 (FNIR 3.03\%); fine-tune trên Thousand train giảm tiếp một nửa.
+  \item \textbf{Embedder tự thiết kế chỉ ngang IrisCode.} MobileNetV3 có EER và Rank-1 tốt hơn IrisCode (0.86\% so
+        với 1.09\%, 98.20\% so với 97.55\%) nhưng FNIR @ FPIR 1\% và FRR @ FAR $10^{-4}$ thì tương đương: ở vùng
+        ngưỡng chặt, mạng train từ ImageNet trên 700 người chưa tách người lạ tốt hơn đặc trưng pha thủ công.
+        ResNet34 kém nhất ở mọi chỉ số.
+  \item \textbf{Ngưỡng:} trên cùng camera, ngưỡng từ val và ngưỡng hiệu chỉnh từ gallery cho FNIR gần nhau và FPIR
+        thật trong khoảng 0.6--1.8\%. Hiệu chỉnh từ gallery không cần tập val có nhãn, nên là cách dùng trong demo.
+  \item \textbf{Lưu ý khi đọc số:} test chỉ có 200 người, mỗi lần chia 50 người lạ, nên khoảng tin cậy rộng (khoảng
+        $\pm1$--$5$ điểm); chênh lệch dưới khoảng 1 điểm giữa các phương pháp gần nhau không có ý nghĩa thống kê.
 \end{itemize}
 
 \Needspace{14\baselineskip}
 %==============================================================================
 \section{Phân tích lỗi}
 %==============================================================================
-Trên Thousand val (gallery 5 ảnh, ngưỡng FPIR 1\%), ngoài 9 ảnh trượt QC, hệ thống cuối chỉ sai \textbf{4/1000}
-probe, so với 17/1000 của fusion MobileNetV3. Cả 4 ca đều nằm trong 17 ca cũ và đều là ảnh đeo kính; không ca nào
-bị gán sang người khác (2 ca có điểm cao nhất đúng người nhưng dưới ngưỡng, 2 ca có điểm cao nhất thuộc người khác
-nhưng cũng dưới ngưỡng, nên đều bị từ chối). Đây là kiểu lỗi ``an toàn'': người dùng phải quét lại, nhưng không ai
-bị nhận nhầm danh tính. Phân tích dưới đây và Hình~\ref{fig:error_demo} là của 17 ca thuộc fusion MobileNetV3,
-vì chúng cho thấy rõ hơn các nguyên nhân gây lỗi:
-\begin{itemize}
-  \item \textbf{Kính (16/17 ca):} phản xạ đèn trên mắt kính, gọng che một phần iris, mắt kính làm mờ vân. Ảnh
-        gallery của các mắt này đều không đeo kính, nên điểm với đúng người tụt xuống dưới ngưỡng.
-  \item \textbf{Pupil giãn (1/17 ca, S5827R09):} không đeo kính, nhưng pupil giãn nhiều hơn ảnh gallery
-        ($r_\text{pupil}/r_\text{iris}$ 0.48 so với 0.35) và mí che gần nửa iris. Khi pupil giãn, vành iris bị
-        nén (ở ca này mỏng hơn khoảng 27\%) và mô co giãn không đều, trong khi rubber sheet nội suy tuyến tính từ
-        biên pupil ra biên iris; cùng một vân vì vậy rơi vào hàng khác trên dải. Trên toàn val, điểm cosine của
-        cặp đúng người giảm từ 0.70 xuống 0.63 khi độ giãn pupil giữa probe và gallery chênh nhau hơn 0.1. Hệ thống
-        cuối nhận đúng ca này.
-\end{itemize}
+Trên Thousand val (gallery 5 ảnh, ngưỡng FPIR 1\%), ngoài 9 ảnh trượt QC, hệ thống cuối chỉ sai \textbf{6/1000}
+probe (5 người). Cả 6 ca đều là \textbf{từ chối nhầm}: điểm cao nhất vẫn thuộc đúng người nhưng nằm dưới ngưỡng
+(cosine 0.246--0.355 so với ngưỡng 0.356). \textbf{Không có ca nào bị gán sang người khác}, kể cả ở dưới ngưỡng. Đây
+là kiểu lỗi ``an toàn'': người dùng phải quét lại, nhưng không ai bị nhận nhầm danh tính.
+
+\textbf{Cả 6 ca đều là ảnh đeo kính} (Hình~\ref{fig:error_demo}): vệt phản xạ đèn trên mắt kính đè lên iris, gọng
+kính che một phần vành iris, và mắt kính làm mờ vân. Ở phần lớn các ca, ảnh gallery của mắt đó không đeo kính, nên
+điều kiện chụp giữa probe và gallery khác nhau nhiều; ở ca S5484L08, gallery cũng đeo kính nhưng vệt phản xạ nằm ở
+chỗ khác trên iris.
 
 \begin{figure}[!htbp]
 \centering
-\includegraphics[width=\linewidth]{error_demo.pdf}
-\caption[Lỗi của fusion MobileNetV3 trên Thousand val]{Lỗi của fusion MobileNetV3 + IrisCode trên Thousand val. Trái: ảnh probe (sau CLAHE); giữa: kết quả của hệ thống; phải: ảnh
-gallery đúng người giống nhất (ground truth). Hai hàng đầu: điểm cao nhất thuộc người khác; hai hàng sau: điểm cao
-nhất đúng người nhưng dưới ngưỡng; hàng cuối: ca duy nhất không đeo kính.}
+\includegraphics[width=0.85\linewidth]{error_demo.pdf}
+\caption[Lỗi của hệ thống cuối trên Thousand val]{Lỗi của hệ thống cuối (ArcIris fine-tune) trên Thousand val, mỗi người một ca.
+Trái: ảnh probe (sau CLAHE); giữa: kết quả của hệ thống; phải: ảnh gallery đúng người giống nhất (ground truth). Mọi
+ca đều bị từ chối dù điểm cao nhất thuộc đúng người, và đều là ảnh đeo kính.}
 \label{fig:error_demo}
 \end{figure}
 
@@ -877,12 +825,13 @@ nhất đúng người nhưng dưới ngưỡng; hàng cuối: ca duy nhất kh�
 \begin{itemize}
   \item \textbf{Nhãn segmentation còn ít:} chỉ 50 người Thousand có mask; tập test segmentation chỉ 10 người
         (200 ảnh), nên chênh lệch giữa các model segmentation dưới khoảng 0.005 IoU không phân biệt được.
-  \item \textbf{Chỉ đánh giá trên hai bộ CASIA:} chưa thử trên dữ liệu chụp bằng thiết bị sẽ dùng khi triển
-        khai.
+  \item \textbf{Chỉ đánh giá trên một bộ dữ liệu, một camera:} train và test đều trên CASIA-Iris-Thousand; chưa đo
+        khi đổi camera hay trên dữ liệu chụp bằng thiết bị sẽ dùng khi triển khai.
+  \item \textbf{Tập val và test nhỏ:} 100 và 200 người, nên dao động giữa các seed của embedder tự thiết kế
+        ($\pm1.2$ điểm FNIR) lớn hơn nhiều chênh lệch trong ablation, và khoảng tin cậy trên test rộng.
   \item \textbf{Kính là điểm yếu chính}, chiếm toàn bộ lỗi còn lại của hệ thống cuối trên val.
-  \item \textbf{FPIR thật hơi vượt mục tiêu} khi hiệu chỉnh từ gallery (1.13--1.16\% so với 1\%).
-  \item \textbf{ArcIris nặng:} 85.9M tham số, khoảng 164\,ms mỗi ảnh trên CPU (4 luồng), so với 6\,ms của
-        MobileNetV3; cần đo lại trên thiết bị triển khai (Jetson) và có thể cần GPU.
+  \item \textbf{ArcIris nặng:} 85.9M tham số, khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms của MobileNetV3; cần đo
+        lại trên thiết bị triển khai và có thể cần GPU.
   \item \textbf{Giấy phép của ArcIris} chỉ cho nghiên cứu; nếu dùng thương mại phải thoả thuận với tác giả hoặc
         thay bằng embedder tự train.
 \end{itemize}
@@ -922,47 +871,45 @@ Nguyễn Đức Anh & Backbone ResNet34 cho embedder (cùng các cấu hình abl
 Báo cáo đã xây dựng một hệ thống nhận dạng mống mắt tập mở hoàn chỉnh trên ảnh hồng ngoại gần, đi từ ảnh mắt
 đến quyết định nhận dạng qua năm bước: tiền xử lý, segmentation, normalize, trích đặc trưng và so khớp.
 
-Hệ thống đạt kết quả tốt trên cả hai tập test. Trên Thousand, chỉ \textbf{1.25\%} người đã đăng ký bị từ chối
-nhầm khi tỉ lệ người lạ bị nhận nhầm được giữ quanh 1\%, so với 5.39\% của IrisCode baseline. Trên Interval, một
-camera chưa từng thấy khi train, tỉ lệ này còn thấp hơn, \textbf{0.83\%}.
+Trên Thousand test, hệ thống cuối chỉ từ chối nhầm \textbf{1.54\%} người đã đăng ký khi tỉ lệ người lạ bị nhận
+nhầm được giữ quanh 1\%, so với 5.39\% của IrisCode baseline; ở chế độ 1:1, EER chỉ còn 0.15\%.
 
-Bốn lựa chọn đóng góp nhiều nhất vào kết quả này:
+Ba lựa chọn đóng góp nhiều nhất vào kết quả này:
 \begin{enumerate}
   \item \textbf{Dùng embedder pretrain trên ảnh mống mắt (ArcIris) rồi fine-tune.} Chưa fine-tune, ArcIris đã tốt
-        hơn khoảng 3 lần so với MobileNetV3 pretrain ImageNet train trên Thousand (FNIR val 2.51\% so với 7.73\%);
-        fine-tune giảm tiếp xuống 1.33\%.
-  \item \textbf{Giữ vị trí vân trong embedding.} Với MobileNetV3, thay global pooling bằng Conv $1\times1$ trên
-        từng ô làm FNIR giảm khoảng một nửa.
-  \item \textbf{Kết hợp với IrisCode.} Hai phương pháp sai ở những ảnh khác nhau, nên fusion vẫn cải thiện cả khi
-        embedder đã rất mạnh (FRR @ FAR $10^{-4}$ trên Interval 1.17\% $\rightarrow$ 0.29\%).
-  \item \textbf{Hiệu chỉnh ngưỡng từ gallery.} Ngưỡng tự thích nghi khi đổi camera mà không cần thêm nhãn; nếu
-        dùng ngưỡng cố định, embedder nhận nhầm tới 17--20\% người lạ trên Interval.
+        hơn hơn 2 lần so với MobileNetV3 pretrain ImageNet train trên Thousand (FNIR val 2.51\% so với 5.96\%);
+        fine-tune giảm tiếp xuống 1.09\%.
+  \item \textbf{Giữ vị trí vân trong embedding.} Với embedder tự thiết kế, thay global pooling bằng Conv $1\times1$
+        trên từng ô làm FNIR giảm khoảng một nửa ở cả MobileNetV3 lẫn ResNet34.
+  \item \textbf{Hiệu chỉnh ngưỡng từ gallery.} Ngưỡng được tính từ chính ảnh đã đăng ký, không cần tập val có nhãn,
+        và cho FNIR ngang ngưỡng chọn trên val.
 \end{enumerate}
 
 Cái giá của ArcIris là tốc độ và giấy phép: mạng nặng 85.9M tham số (khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms
-của MobileNetV3) và trọng số chỉ được dùng cho nghiên cứu. Điểm yếu còn lại chủ yếu là ảnh đeo kính, nhưng các lỗi
-này đều là từ chối chứ không nhận nhầm sang người khác.
+của MobileNetV3) và trọng số chỉ được dùng cho nghiên cứu. Điểm yếu còn lại là ảnh đeo kính, nhưng các lỗi này đều
+là từ chối chứ không nhận nhầm sang người khác.
 
 \Needspace{10\baselineskip}
 \subsection{Hướng cải thiện}
 \begin{enumerate}
+  \item \textbf{Kết hợp (fusion) với IrisCode:} chuẩn hoá z điểm cosine của embedder và điểm IrisCode theo phân bố
+        điểm của người lạ rồi cộng có trọng số. Embedder là đặc trưng học, IrisCode là đặc trưng pha thủ công, hai
+        cách có thể sai ở những ảnh khác nhau nên kết hợp có thể giảm lỗi thêm, với chi phí nhỏ (IrisCode không cần
+        GPU).
+  \item \textbf{Embedder nhẹ hơn:} distill ArcIris sang MobileNetV3 (student học bám embedding của ArcIris), để có
+        model khoảng 3M tham số chạy được trên thiết bị nhúng mà giữ phần lớn độ chính xác.
   \item \textbf{Segment thêm kính:} thêm lớp kính (gọng, vùng phản xạ trên mắt kính) vào model segmentation và
-        đánh dấu vùng này là noise trước khi normalize, để embedder và IrisCode bỏ qua phần bị kính che. Cần gắn
-        nhãn kính cho một phần ảnh Thousand. Che phản xạ chỉ bằng ngưỡng độ sáng đã thử nhưng không cải thiện, vì
-        phản xạ trên kính thường mờ và không đủ sáng để vượt ngưỡng.
+        đánh dấu vùng này là noise trước khi normalize. Cần gắn nhãn kính cho một phần ảnh Thousand.
   \item \textbf{Thêm ảnh gallery có kính:} khi đăng ký, nếu người dùng đeo kính thì chụp thêm vài ảnh có kính vào
         gallery, để probe có kính có ảnh gallery cùng điều kiện để so khớp.
-  \item \textbf{Chống ảnh hưởng của pupil giãn:} khi train, augment biến dạng dải theo bán kính mạnh hơn và không
-        tuyến tính (mô phỏng $r_\text{pupil}/r_\text{iris}$ từ khoảng 0.3 đến 0.5), thay vì chỉ co giãn đều
-        $\pm5\%$; khi đăng ký, chụp gallery ở vài mức sáng để có cả ảnh pupil co lẫn giãn.
-  \item \textbf{Thử trên dataset ảnh màu (RGB, ánh sáng nhìn thấy):} hệ thống hiện chỉ train và đánh giá trên ảnh hồng
-        ngoại gần (NIR), nên phụ thuộc vào camera có đèn NIR. Bước tiếp theo là thử trên các bộ ảnh màu như
-        UBIRIS.v2 hay MICHE-I (chụp bằng điện thoại, có sẵn mask segmentation cho một phần ảnh): train lại
-        segmentation trên nhãn ảnh màu, thử đầu vào là kênh đỏ, ảnh xám hoặc cả 3 kênh, fine-tune embedder, và đo
-        riêng (i) ảnh màu so với ảnh màu và (ii) chéo phổ (gallery NIR, probe RGB). Khó khăn dự kiến: vân của mống
-        mắt sẫm màu khó thấy dưới ánh sáng nhìn thấy, phản xạ môi trường trên giác mạc nhiều hơn, và IrisCode vốn
-        được thiết kế cho NIR nên có thể kém đi, khi đó embedder phải gánh phần lớn. Nếu đạt, hệ thống có thể chạy
-        trên camera thường (điện thoại, webcam) thay vì chỉ camera NIR chuyên dụng.
+  \item \textbf{Đánh giá khi đổi camera:} thử trên bộ dữ liệu chụp bằng camera khác (ví dụ CASIA-Iris-Interval,
+        độ phân giải và độ sáng khác hẳn) để đo mức trôi thang điểm của embedder và kiểm tra hiệu chỉnh ngưỡng từ
+        gallery.
+  \item \textbf{Thử trên dataset ảnh màu (RGB, ánh sáng nhìn thấy):} hệ thống hiện chỉ train và đánh giá trên ảnh
+        hồng ngoại gần, nên phụ thuộc vào camera có đèn NIR. Có thể thử trên các bộ ảnh màu như UBIRIS.v2 hay
+        MICHE-I (chụp bằng điện thoại): train lại segmentation, fine-tune embedder, và đo riêng ảnh màu so với ảnh
+        màu cũng như chéo phổ (gallery NIR, probe RGB). Khó khăn dự kiến: vân của mống mắt sẫm màu khó thấy dưới
+        ánh sáng nhìn thấy và phản xạ môi trường trên giác mạc nhiều hơn.
 \end{enumerate}
 
 \end{document}

@@ -87,7 +87,7 @@ def pipeline_figure(cfg, stem, device):
     noise = n["noise512"]
     strip[noise] = 0.55 * strip[noise] + 0.45 * np.array(RED)
     ax.imshow(strip, aspect="auto")
-    ax.set_title("5. Rubber sheet → dải 64×512 (đỏ = noise: mí, lông mi, phản xạ — không dùng)")
+    ax.set_title("5. Rubber sheet → dải 64×512 (đỏ = noise: mí, lông mi, phản xạ)")
     ax.set_xticks([0, 128, 256, 384, 511], ["0", "π/2", "π", "3π/2", "2π"])
     ax.set_yticks([0, 63], ["biên pupil", "biên iris"])
     ax.tick_params(length=2)
@@ -96,12 +96,10 @@ def pipeline_figure(cfg, stem, device):
     ax.set_xlim(0, 20)
     ax.set_ylim(0, 3.2)
     ax.axis("off")
-    box(ax, 0.1, 1.75, 7.0, 1.25, "6a. Embedder (ArcIris fine-tune)\n→ embedding 512 chiều", fs=7.5)
-    box(ax, 0.1, 0.15, 7.0, 1.25, "6b. IrisCode: log-Gabor, 2 bit pha\n(dải 64×256)", fs=7.5)
-    box(ax, 8.0, 0.7, 7.4, 1.75, "7. So khớp với gallery\nfusion = 0.5·z(embedder)\n+ 0.5·z(IrisCode)", fs=7.5)
+    box(ax, 0.1, 0.7, 7.0, 1.75, "6. Embedder (ArcIris fine-tune)\n→ embedding 512 chiều", fs=7.5)
+    box(ax, 8.0, 0.7, 7.4, 1.75, "7. So khớp với gallery\ncosine, ngưỡng hiệu chỉnh\ntừ gallery", fs=7.5)
     box(ax, 16.2, 0.7, 3.7, 1.75, "danh tính\nhoặc từ chối", fc="#fff4dd", ec="darkorange", fs=7.5)
-    arrow(ax, 7.15, 2.35, 7.95, 1.9)
-    arrow(ax, 7.15, 0.8, 7.95, 1.25)
+    arrow(ax, 7.15, 1.57, 7.95, 1.57)
     arrow(ax, 15.45, 1.57, 16.15, 1.57)
     save(fig, "pipeline")
     return n
@@ -244,7 +242,7 @@ def error_demo(cfg, device, extra=()):
     rejected = ~wrong & (best < thr)
     by_score = lambda m: [i for i in np.flatnonzero(m)[np.argsort(best[m])]]
     rows, seen = [], set()
-    for idx, k in ((by_score(wrong), 2), (by_score(rejected), 2)):
+    for idx, k in ((by_score(wrong), 2), (by_score(rejected), 6)):
         n = 0
         for i in idx:
             if stems[pr[i]][:5] in seen or n == k:
