@@ -19,6 +19,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import torch
+import yaml
 from matplotlib.patches import FancyArrowPatch, Rectangle
 
 from iris.config import load_config, resolve
@@ -33,7 +34,7 @@ from iris.segment.model import IRIS, PUPIL, load_model, predict
 OUT = Path(__file__).resolve().parent / "figures"
 FINAL = "models/arciris_ft"                                      # embedder của hệ thống cuối (ArcIris fine-tune)
 MNV3 = "embed_fixed/mnv3_os32_grid_ch16_d512"                       # MobileNetV3 cấu hình chốt, seed 42 (trong runs/)
-DISTILL = "embed/mnv3_distill_arciris_w10"
+DISTILL = "embed/mnv3_distill_arciris_init"                         # distill ArcIris ft → MobileNetV3, khởi tạo từ best.pth của MNV3
 GREEN, RED, BLUE = (0.2, 0.8, 0.2), (0.9, 0.2, 0.2), (0.25, 0.45, 0.85)
 plt.rcParams.update({"font.size": 9, "axes.titlesize": 9})
 
@@ -352,15 +353,22 @@ SERIES = ("#257de0", "#f47230", "#00b894")                    # xanh / cam / ng�
 SEG_RUNS = (("UNet++ MobileNetV2", "UnetPlusPlus_mobilenet_v2_e30"), ("UNet++ ResNet34", "UnetPlusPlus_resnet34_e30"),
             ("U-Net MobileNetV2", "Unet_mobilenet_v2_e30"))
 EMB_RUNS = (("MobileNetV3", MNV3), ("ResNet34", "embed_fixed/r34_os32_grid_ch16_d512"),
-            ("MobileNetV3 distill", DISTILL))                       # đường dẫn trong runs/; run chưa có thì bỏ qua
+            ("MobileNetV3 distill", DISTILL, "init"))               # đường dẫn trong runs/; run chưa có thì bỏ qua
+                                                                    # "init": vẽ nối tiếp checkpoint MNV3 mà nó khởi tạo từ đó
 
 
 def _curves(axes, runs, root, cols, best_col, best_fn):
     """Mỗi run 1 màu, mỗi cột log.csv 1 ô; chấm tròn = epoch được giữ (best)."""
-    for (name, run), col in zip(runs, SERIES):
+    for (name, run, *opt), col in zip(runs, SERIES):
         if not (resolve(root) / run / "log.csv").exists():
             continue
         log = pd.read_csv(resolve(root) / run / "log.csv")
+        if "kd" in log:                                              # distill: loss = ArcFace + w·(1 − cos) → chỉ vẽ phần ArcFace
+            w = yaml.safe_load(open(resolve(root) / run / "config.yaml"))["embedder"]["train"]["distill"]["weight"]
+            log["loss"] = log["loss"] - w * log["kd"]
+        if opt and opt[0] == "init":                                 # epoch nối tiếp checkpoint được khởi tạo
+            base = pd.read_csv(resolve(root) / MNV3 / "log.csv")
+            log["epoch"] += int(base.loc[base["eer"].idxmin(), "epoch"])
         for ax, (c, scale, style) in zip(axes, cols):
             d = log[["epoch", c]].dropna()
             ax.plot(d["epoch"], d[c] * scale, color=col, lw=1.4, ls=style, label=name if style == "-" else None)
@@ -381,7 +389,7 @@ def training_curves():
     fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.6))
     _curves(axes, SEG_RUNS, "runs/seg", [("train_loss", 1, "--"), ("val_loss", 1, "-"), ("iou_iris", 1, "-"), ("iou_pupil", 1, "-")][1:],
             {"iou_iris", "iou_pupil", "val_loss"}, lambda log: int(log.loc[log["score"].idxmax(), "epoch"]))
-    for (name, run), col in zip(SEG_RUNS, SERIES):                   # train loss nét đứt trên ô loss
+    for (name, run, *_), col in zip(SEG_RUNS, SERIES):                   # train loss nét đứt trên ô loss
         log = pd.read_csv(resolve("runs/seg") / run / "log.csv")
         axes[0].plot(log["epoch"], log["train_loss"], color=col, lw=1, ls="--", alpha=0.7)
     axes[0].set(title="Loss (solid: val, dashed: train)", yscale="log")
@@ -402,8 +410,7 @@ def training_curves():
     save(fig, "train_embed")
 
 
-ARC_RUNS = (("lr 2e-5, 10 ep", "arciris_ft_bs32_e10"), ("lr 5e-5, 20 ep", "arciris_ft_lr5e5_e20"),
-            ("lr 5e-5, 30 ep (chốt)", "arciris_ft_lr5e5_e30"))
+ARC_RUNS = (("ArcIris fine-tune, lr 5e-5", "arciris_ft_lr5e5_e30"),)
 ARC_REF = {"zs": (0.78, 2.51)}                                      # ArcIris chưa fine-tune trên val: EER, FNIR (%)
 
 
@@ -420,7 +427,7 @@ def arciris_curves():
         ax.text(ax.get_xlim()[1], zs, " chưa ft", va="center", ha="left", fontsize=7, color="0.35")
         ax.axhline(mn, color="0.6", lw=1, ls="--")
         ax.text(ax.get_xlim()[1], mn, " MobileNetV3", va="center", ha="left", fontsize=7, color="0.45")
-    for ax in axes:                                                  # chấm từng epoch (10 / 20 / 30 điểm mỗi đường)
+    for ax in axes:                                                  # chấm từng epoch
         for line in ax.get_lines():
             if line.get_linestyle() == "-" and len(line.get_xdata()) > 1:
                 line.set(marker="o", ms=2.2)

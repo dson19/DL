@@ -64,7 +64,7 @@ phép 1\% người lạ bị nhận nhầm.
   \item \textbf{Trích đặc trưng:} ArcIris, mạng iResNet-100 đã pretrain để nhận dạng mống mắt trên ảnh NIR của
         Notre Dame, fine-tune trên Thousand train bằng ArcFace, cho embedding 512 chiều. Hai embedder tự thiết kế
         trên backbone pretrain ImageNet (MobileNetV3, ResNet34, Conv $1\times1$ trên từng ô để giữ vị trí vân)
-        được train và so sánh; mọi embedder nhận cùng một đầu vào.
+        được train và so sánh, cùng một bản MobileNetV3 distill từ ArcIris; mọi embedder nhận cùng một đầu vào.
   \item \textbf{So khớp:} cosine giữa hai embedding; ngưỡng từ chối người lạ được hiệu chỉnh ngay từ ảnh gallery.
         IrisCode kinh điển (Daugman) được dùng làm baseline.
 \end{enumerate}
@@ -99,6 +99,8 @@ IrisCode (baseline) & 5.39 & 1.61 & 1.09 & 97.55 \\
         thấp hơn MobileNetV3 tự train trên Thousand hơn 2 lần (2.51\% so với 5.96\%); fine-tune giảm tiếp xuống 1.09\%.
   \item Với embedder tự thiết kế, \textbf{giữ vị trí vân} (Conv $1\times1$ trên từng ô thay cho global pooling) làm
         FNIR giảm khoảng một nửa; MobileNetV3 tốt hơn ResNet34 ở mọi cấu hình dù nhẹ hơn khoảng 6.5 lần.
+  \item \textbf{Distill} ArcIris sang MobileNetV3 cho model 3.3M tham số (khoảng 6\,ms trên CPU) tốt hơn IrisCode
+        trên test (FNIR 4.77\%, EER 0.54\%), dù còn xa ArcIris fine-tune.
   \item Lỗi còn lại trên val chỉ còn 6/1000 probe, đều là ảnh đeo \textbf{kính}; không có ca nào bị nhận nhầm
         sang người khác.
 \end{itemize}
@@ -493,7 +495,7 @@ Chỉ những ảnh qua QC và có tỉ lệ vùng dùng được $\ge 0.4$ mớ
 
 \Needspace{10\baselineskip}
 \subsection{Các embedder}
-Ba embedder được so sánh, đều cho embedding 512 chiều chuẩn hoá L2 và được train bằng cùng loss trên cùng dữ liệu
+Ba embedder được so sánh (cộng một bản distill ở cuối mục), đều cho embedding 512 chiều chuẩn hoá L2 và được train bằng cùng loss trên cùng dữ liệu
 (mục~\ref{sec:train}); điểm so khớp là cosine giữa hai embedding.
 
 \paragraph{Embedder tự thiết kế (MobileNetV3, ResNet34).}
@@ -531,6 +533,11 @@ thường), nên toàn bộ kiến thức về vân mống mắt phải học t�
         riêng với tác giả.
 \end{itemize}
 
+\paragraph{MobileNetV3 distill từ ArcIris.} ArcIris chính xác hơn nhiều nhưng nặng gấp khoảng 26 lần MobileNetV3.
+Để có model nhẹ mà vẫn tận dụng được ArcIris, MobileNetV3 (cùng kiến trúc như trên) được dùng làm \emph{student}
+học bám embedding của ArcIris fine-tune (\emph{teacher}), song song với loss ArcFace thông thường. Teacher chỉ dùng
+lúc train; khi chạy chỉ cần student (chi tiết ở mục~\ref{sec:train}).
+
 \Needspace{10\baselineskip}
 \subsection{Huấn luyện}
 \label{sec:train}
@@ -551,28 +558,37 @@ thường), nên toàn bộ kiến thức về vân mống mắt phải học t�
   \item \textbf{Fine-tune ArcIris:} head ArcFace được \textbf{khởi tạo bằng embedding trung bình của từng lớp}
         tính từ mạng pretrain (thay vì ngẫu nhiên), để những epoch đầu không phá các đặc trưng sẵn có. AdamW
         (weight decay $5\cdot10^{-4}$), head lr $10^{-3}$, warmup 1 epoch rồi cosine, batch 32, AMP; chấm EER trên
-        val mỗi epoch và giữ checkpoint tốt nhất (khoảng 3.2 phút mỗi epoch trên RTX 3060). Ba lịch học đã được
-        thử (Hình~\ref{fig:train_arciris}, Bảng~\ref{tab:embedders}); chọn \textbf{lr $\mathbf{5\cdot10^{-5}}$, 30
-        epoch}, checkpoint tốt nhất ở epoch 20.
+        val mỗi epoch và giữ checkpoint tốt nhất (khoảng 3.2 phút mỗi epoch trên RTX 3060). Lịch học:
+        \textbf{lr $\mathbf{5\cdot10^{-5}}$, 30 epoch} (Hình~\ref{fig:train_arciris}); checkpoint tốt nhất ở epoch 20.
+  \item \textbf{Distill ArcIris sang MobileNetV3:} student là MobileNetV3 cấu hình chốt, \textbf{khởi tạo từ
+        checkpoint tốt nhất của MobileNetV3 đã train} ở trên (epoch 28); teacher là ArcIris fine-tune, đóng băng,
+        chạy trên cùng ảnh đã augment với student. Loss:
+        \[ \mathcal{L} = \mathcal{L}_\text{ArcFace} + 10\cdot\bigl(1 - \cos(e_s, e_t)\bigr), \]
+        với $e_s$, $e_t$ là embedding 512 chiều của student và teacher. Head ArcFace được khởi tạo bằng embedding
+        trung bình từng lớp của teacher. AdamW lr $5\cdot10^{-5}$, warmup 1 epoch rồi cosine, \textbf{20 epoch},
+        batch 128; giữ checkpoint có EER val thấp nhất (epoch 20, tức tổng cộng 48 epoch kể cả 28 epoch của
+        MobileNetV3). Khi chạy chỉ cần student, nên vẫn là 3.3M tham số và khoảng 6\,ms mỗi ảnh trên CPU.
 \end{itemize}
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{train_embed.pdf}
 \caption[Đường cong train embedder tự thiết kế]{Đường cong train của hai embedder tự thiết kế (OS32, Conv $1\times1$ 16 kênh, 512 chiều,
-seed 42). Trái: loss ArcFace trên tập train; giữa: EER trên Thousand val (trục log, chấm mỗi 2 epoch); phải:
-Rank-1 trên val. Chấm tròn: checkpoint được giữ (EER val thấp nhất). MobileNetV3 hội tụ sau khoảng 15--20 epoch và
-gần như phẳng về sau; ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn.}
+seed 42) và MobileNetV3 distill. Trái: loss ArcFace trên tập train (với distill: chỉ phần ArcFace, không tính
+phần bám teacher); giữa: EER trên Thousand val (trục log, chấm mỗi 2 epoch); phải: Rank-1 trên val. Chấm tròn:
+checkpoint được giữ (EER val thấp nhất). MobileNetV3 hội tụ sau khoảng 15--20 epoch và gần như phẳng về sau;
+ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn. Đường distill vẽ nối tiếp từ epoch 28 của MobileNetV3 (checkpoint
+nó được khởi tạo); loss bắt đầu cao vì head ArcFace được khởi tạo lại từ teacher.}
 \label{fig:train_embed}
 \end{figure}
 
 \begin{figure}[!htbp]
 \centering
 \includegraphics[width=\linewidth]{train_arciris.pdf}
-\caption[Đường cong fine-tune ArcIris]{Fine-tune ArcIris trên Thousand train với ba lịch học. Trái: loss ArcFace;
+\caption[Đường cong fine-tune ArcIris]{Fine-tune ArcIris trên Thousand train (lr $5\cdot10^{-5}$, 30 epoch). Trái: loss ArcFace;
 giữa: EER trên Thousand val; phải: FNIR @ FPIR 1\% trên val (cả hai trục log, chấm mỗi epoch). Nét chấm: ArcIris chưa
 fine-tune; nét đứt: MobileNetV3 (cấu hình chốt). Ngay sau epoch đầu tiên, ArcIris đã tốt hơn MobileNetV3 train 30
-epoch; lịch 30 epoch tiếp tục giảm EER đến khoảng epoch 20 rồi chững lại.}
+epoch; EER tiếp tục giảm đến khoảng epoch 20 rồi chững lại.}
 \label{fig:train_arciris}
 \end{figure}
 
@@ -638,13 +654,11 @@ MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & 0.93 & 7.12 & 98.4 & 3.3M 
 \hline
 ResNet34 (ImageNet, train trên Thousand) & 12.03 & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
 \hline
+MobileNetV3 distill từ ArcIris fine-tune & 4.29 & 0.65 & 5.72 & 98.8 & 3.3M & 6 \\
+\hline
 ArcIris chưa fine-tune & 2.51 & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
 \hline
-ArcIris fine-tune, lr $2\cdot10^{-5}$, 10 epoch & 1.59 & 0.53 & 1.91 & 99.1 & 85.9M & 164 \\
-\hline
-ArcIris fine-tune, lr $5\cdot10^{-5}$, 20 epoch & 1.33 & 0.31 & 1.30 & 99.1 & 85.9M & 164 \\
-\hline
-\textbf{ArcIris fine-tune, lr $\mathbf{5\cdot10^{-5}}$, 30 epoch} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
+\textbf{ArcIris fine-tune} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
 \hline
 \end{tabularx}
 \end{table}
@@ -655,12 +669,17 @@ ArcIris fine-tune, lr $5\cdot10^{-5}$, 20 epoch & 1.33 & 0.31 & 1.30 & 99.1 & 85
   \item \textbf{Pretrain trên ảnh mống mắt là yếu tố quyết định.} Chưa fine-tune, ArcIris đã có FNIR thấp hơn
         MobileNetV3 hơn 2 lần (2.51\% so với 5.96\%), dù chưa từng thấy ảnh CASIA. Fine-tune trên Thousand giảm
         thêm hơn một nửa (1.09\%).
-  \item \textbf{Lịch fine-tune:} lr $5\cdot10^{-5}$ tốt hơn $2\cdot10^{-5}$ ở mọi chỉ số; kéo dài từ 20 lên 30 epoch
-        (checkpoint tốt nhất ở epoch 20 của lịch 30 epoch, khi lr còn cao hơn) giảm thêm FNIR trên val.
+  \item \textbf{Distill thu hẹp một phần khoảng cách mà vẫn giữ model nhẹ.} Học bám embedding của ArcIris fine-tune
+        giảm FNIR val của MobileNetV3 từ 5.96\% xuống 4.29\% và EER từ 0.93\% xuống 0.65\%, với cùng 3.3M tham số
+        và 6\,ms. Phần lớn cải thiện đến trong 6 epoch distill đầu, trong khi MobileNetV3 không có teacher đã
+        chững lại quanh EER 0.93--0.98\% từ epoch 20 và lr đã giảm gần về 0 (Hình~\ref{fig:train_embed}), nên
+        cải thiện chủ yếu đến từ teacher chứ không phải từ số epoch thêm. Distill khởi tạo từ ImageNet (30 epoch)
+        chỉ đạt FNIR val 5.93\%, ngang MobileNetV3: khởi tạo từ model đã train là cần thiết. Student vẫn còn
+        cách teacher khoảng 4 lần FNIR.
   \item \textbf{Cái giá là tốc độ:} trên CPU, ArcIris mất khoảng 164\,ms mỗi ảnh so với 6\,ms của MobileNetV3, và
         nặng gấp khoảng 26 lần.
   \item Từ đây, \textbf{embedder của hệ thống cuối là ArcIris fine-tune (lr $5\cdot10^{-5}$, 30 epoch)}.
-        MobileNetV3 và ResNet34 được giữ trong các bảng kết quả để so sánh.
+        MobileNetV3, ResNet34 và MobileNetV3 distill được giữ trong các bảng kết quả để so sánh.
 \end{itemize}
 
 \Needspace{14\baselineskip}
@@ -745,6 +764,8 @@ MobileNetV3 & 6.50 [3.67, 10.47] & 5.74 / 1.72 & 5.80 / 1.73 \\
 \hline
 ResNet34 & 12.85 [8.20, 17.20] & 13.43 / 0.85 & 11.29 / 1.77 \\
 \hline
+MobileNetV3 distill & 5.11 [2.87, 8.07] & 4.77 / 1.57 & 4.77 / 1.66 \\
+\hline
 ArcIris chưa fine-tune & 3.19 [1.67, 5.27] & 3.06 / 1.29 & 3.03 / 1.55 \\
 \hline
 \textbf{ArcIris fine-tune} & \textbf{1.37 [0.53, 2.53]} & 1.21 / 1.50 & \textbf{1.54 / 0.88} \\
@@ -769,6 +790,8 @@ MobileNetV3 & 98.20 & 0.86 & 2.70 & 5.83 \\
 \hline
 ResNet34 & 96.45 & 1.63 & 5.65 & 12.30 \\
 \hline
+MobileNetV3 distill & 98.90 & 0.54 & 1.65 & 4.08 \\
+\hline
 ArcIris chưa fine-tune & 98.75 & 0.57 & 1.20 & 2.35 \\
 \hline
 \textbf{ArcIris fine-tune} & \textbf{99.00} & \textbf{0.15} & \textbf{0.20} & \textbf{0.55} \\
@@ -789,6 +812,9 @@ ArcIris chưa fine-tune & 98.75 & 0.57 & 1.20 & 2.35 \\
         với 1.09\%, 98.20\% so với 97.55\%) nhưng FNIR @ FPIR 1\% và FRR @ FAR $10^{-4}$ thì tương đương: ở vùng
         ngưỡng chặt, mạng train từ ImageNet trên 700 người chưa tách người lạ tốt hơn đặc trưng pha thủ công.
         ResNet34 kém nhất ở mọi chỉ số.
+  \item \textbf{Distill đưa MobileNetV3 vượt IrisCode ở mọi chỉ số} (FNIR 4.77\% so với 5.39\%, EER 0.54\% so với
+        1.09\%, FRR @ FAR $10^{-4}$ 4.08\% so với 5.55\%) mà vẫn chỉ 3.3M tham số; tuy vậy khoảng tin cậy FNIR còn
+        chồng với IrisCode và MobileNetV3 không distill, và còn cách ArcIris fine-tune khoảng 3 lần.
   \item \textbf{Ngưỡng:} trên cùng camera, ngưỡng từ val và ngưỡng hiệu chỉnh từ gallery cho FNIR gần nhau và FPIR
         thật trong khoảng 0.6--1.8\%. Hiệu chỉnh từ gallery không cần tập val có nhãn, nên là cách dùng trong demo.
   \item \textbf{Lưu ý khi đọc số:} test chỉ có 200 người, mỗi lần chia 50 người lạ, nên khoảng tin cậy rộng (khoảng
@@ -848,7 +874,7 @@ ca đều bị từ chối dù điểm cao nhất thuộc đúng người, và �
 \hline
 Thành viên & Công việc & Đóng góp \\
 \hline
-Đặng Hoàng Sơn (trưởng nhóm) & Trích đặc trưng: thiết kế embedder MobileNetV3 với Conv $1\times1$ theo ô và ablation (pooling, output stride, số chiều, số kênh, seed, chuẩn hoá đầu vào); fine-tune ArcIris và so sánh; review và chốt báo cáo cuối cùng & 20\% \\
+Đặng Hoàng Sơn (trưởng nhóm) & Trích đặc trưng: thiết kế embedder MobileNetV3 với Conv $1\times1$ theo ô và ablation (pooling, output stride, số chiều, số kênh, seed, chuẩn hoá đầu vào); fine-tune ArcIris và so sánh; distill ArcIris sang MobileNetV3; review và chốt báo cáo cuối cùng & 20\% \\
 \hline
 Bùi Doãn Khang & Segmentation: tạo nhãn 3 lớp từ UFPR (pupil, sửa tay), train và so sánh UNet++ / U-Net với encoder MobileNetV2 / ResNet34 & 16\% \\
 \hline
@@ -886,7 +912,8 @@ Ba lựa chọn đóng góp nhiều nhất vào kết quả này:
 \end{enumerate}
 
 Cái giá của ArcIris là tốc độ và giấy phép: mạng nặng 85.9M tham số (khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms
-của MobileNetV3) và trọng số chỉ được dùng cho nghiên cứu. Điểm yếu còn lại là ảnh đeo kính, nhưng các lỗi này đều
+của MobileNetV3) và trọng số chỉ được dùng cho nghiên cứu. Khi cần model nhẹ, MobileNetV3 distill từ ArcIris
+(3.3M tham số) đạt FNIR 4.77\%, tốt hơn IrisCode. Điểm yếu còn lại là ảnh đeo kính, nhưng các lỗi này đều
 là từ chối chứ không nhận nhầm sang người khác.
 
 \Needspace{10\baselineskip}
@@ -896,8 +923,9 @@ là từ chối chứ không nhận nhầm sang người khác.
         điểm của người lạ rồi cộng có trọng số. Embedder là đặc trưng học, IrisCode là đặc trưng pha thủ công, hai
         cách có thể sai ở những ảnh khác nhau nên kết hợp có thể giảm lỗi thêm, với chi phí nhỏ (IrisCode không cần
         GPU).
-  \item \textbf{Embedder nhẹ hơn:} distill ArcIris sang MobileNetV3 (student học bám embedding của ArcIris), để có
-        model khoảng 3M tham số chạy được trên thiết bị nhúng mà giữ phần lớn độ chính xác.
+  \item \textbf{Distill tốt hơn:} student MobileNetV3 hiện còn cách ArcIris khoảng 3 lần FNIR. Có thể thử student
+        lớn hơn, bám thêm quan hệ giữa các mẫu (không chỉ từng embedding), hoặc thêm ảnh không nhãn để student học
+        bám teacher trên nhiều ảnh hơn.
   \item \textbf{Segment thêm kính:} thêm lớp kính (gọng, vùng phản xạ trên mắt kính) vào model segmentation và
         đánh dấu vùng này là noise trước khi normalize. Cần gắn nhãn kính cho một phần ảnh Thousand.
   \item \textbf{Thêm ảnh gallery có kính:} khi đăng ký, nếu người dùng đeo kính thì chụp thêm vài ảnh có kính vào
