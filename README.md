@@ -22,7 +22,13 @@ Dockerfile         demo chạy CPU
 
 ## Cài đặt
 
+Tạo môi trường ảo (venv) ở gốc repo. Thư mục venv không đưa lên git (đã có trong `.gitignore`), mỗi máy tự tạo một lần. Cần Python ≥ 3.10.
+
 ```bash
+python -m venv .venv
+source .venv/bin/activate             # Windows (PowerShell): .venv\Scripts\Activate.ps1  |  Git Bash: source .venv/Scripts/activate
+pip install -U pip
+# torch: muốn chạy GPU thì cài bản CUDA theo https://pytorch.org trước bước dưới; không thì pip tự cài bản mặc định
 cd src
 pip install -r requirements.txt && pip install -e .
 bash scripts/download_weights.sh      # UNet++ segmentation + ArcIris fine-tune + data/v2/metadata.csv (Google Drive, cần gdown)
