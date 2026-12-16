@@ -117,15 +117,6 @@ def code_view(code, mask, scale=2):
     return strip(np.where(m, planes, 110).astype(np.uint8), scale)
 
 
-def emb_view(emb, scale=14):
-    """Vector embedding 512 chiều xếp 16 × 32, màu theo giá trị (đối xứng quanh 0)."""
-    import matplotlib
-    a = emb.reshape(16, -1)
-    v = np.abs(a).max() + 1e-9
-    img = (matplotlib.colormaps["coolwarm"]((a / v + 1) / 2)[..., :3] * 255).astype(np.uint8)
-    return np.repeat(np.repeat(img, scale, 0), scale, 1)
-
-
 def cells_view(img, noise, cell, scale=2):
     """Dải 64×512 chia thành các ô của feature map embedder (mỗi ô → 16 kênh bằng Conv 1×1)."""
     out = strip(img, scale).copy()

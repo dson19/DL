@@ -67,7 +67,7 @@ def md_ms(**kw):
 
 
 def run_pipeline(img, k, path):
-    """Chạy pipeline 1 ảnh và trả về hình + bảng của từng bước. Đầu ra: 27 thành phần của 7 bước + (accordion, HTML) của bước 8."""
+    """Chạy pipeline 1 ảnh và trả về hình + bảng của từng bước. Đầu ra: 26 thành phần của 7 bước + (accordion, HTML) của bước 8."""
     skip = lambda t: gr.Accordion(label=t)
     if img is None:
         raise gr.Error("Chưa có ảnh — tải lên, bấm ảnh mẫu, hoặc chọn ngẫu nhiên ở bước 2.")
@@ -110,11 +110,11 @@ def run_pipeline(img, k, path):
     arc = SYS.cfg["embedder"]["backbone"].startswith("arciris")
     feat_md = ((f"**IrisCode**: log-Gabor λ = {SYS.cfg['iriscode']['wavelength']}, 2 bit pha (phần thực / phần ảo xếp dọc), bit xám = bị che.  \n"
                 if SYS.fusion else "")
-               + f"**Embedding**: {t.emb.shape[0]} chiều, chuẩn hoá L2, xếp 16×32. "
+               + f"**Embedding**: {t.emb.shape[0]} chiều, chuẩn hoá L2. "
                + ("Embedder: ArcIris (iResNet-100) fine-tune, đầu vào dải 64×512 chuẩn hoá (x/255 − 0.5)/0.5, không che noise."
                   if arc else f"Ảnh dưới: dải 64×512 chia ô {cell}×{cell} của feature map "
                   "(2×16 ô, mỗi ô → 16 kênh bằng Conv 1×1 → nối → Linear + BN)."))
-    out += [a6, viz.code_view(t.code, t.mask) if SYS.fusion else None, viz.emb_view(t.emb),
+    out += [a6, viz.code_view(t.code, t.mask) if SYS.fusion else None,
             None if arc else viz.cells_view(p.img512, p.noise512, cell), feat_md]
     # --- 7: so khớp ---
     c = r.calibration
@@ -266,10 +266,8 @@ def ui():
                 o_n256 = gr.Image(label="Noise mask 64×256", interactive=False, visible=SYS.fusion)
             with gr.Accordion("6. Đặc trưng", open=True) as a6:
                 o_code = gr.Image(label="IrisCode (bit thực / ảo, xám = bị che)", interactive=False, visible=SYS.fusion)
-                with gr.Row():
-                    o_emb = gr.Image(label="Embedding 512 chiều (16×32)", interactive=False)
-                    o_cells = gr.Image(label="Ô feature map của embedder trên dải", interactive=False,
-                                       visible=not SYS.cfg["embedder"]["backbone"].startswith("arciris"))
+                o_cells = gr.Image(label="Ô feature map của embedder trên dải", interactive=False,
+                                   visible=not SYS.cfg["embedder"]["backbone"].startswith("arciris"))
                 o_feat = gr.Markdown()
             with gr.Accordion("7. So khớp 1:N", open=True) as a7:
                 o_match = gr.Dataframe(headers=(["#", "Danh tính", "Cosine (embedder)", "HD (IrisCode)", "Dịch", "z embedder", "z IrisCode",
@@ -280,7 +278,7 @@ def ui():
             with gr.Accordion("8. Quyết định", open=True) as a8:
                 o_dec = gr.HTML()
         outs = [a1, o_in, o_clahe, a2, o_seg, o_map, a3, o_fit, o_fit_md, a4, o_qc, o_qc_md, a5, o_grid, o_s512, o_n512, o_s256, o_n256,
-                a6, o_code, o_emb, o_cells, o_feat, a7, o_match, o_plot, o_expl, a8, o_dec]
+                a6, o_code, o_cells, o_feat, a7, o_match, o_plot, o_expl, a8, o_dec]
         bb.click(build, [n, n_iv, live], [bmsg, ids, info, main])
         cb.click(clear, None, [bmsg, ids, info, main])
         eb.click(enroll, [name, files], [bmsg, ids, info])
