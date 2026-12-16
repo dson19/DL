@@ -680,24 +680,24 @@ train; giữa: EER trên Thousand val; phải: FNIR @ FPIR 1\% trên val (trục
 \label{tab:embedders}
 \small
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|c|}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|}
 \hline
-Embedder & FNIR (\%) & FNIR 3 seed & EER (\%) & FRR @ $10^{-4}$ (\%) & Rank-1 (\%) & Tham số & CPU (ms) \\
+Embedder & FNIR (\%) & EER (\%) & FRR @ $10^{-4}$ (\%) & Rank-1 (\%) & Tham số & CPU (ms) \\
 \hline
-MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & $7.21\pm1.17$ & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
+MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
 \hline
-ResNet34 (ImageNet, train trên Thousand) & 12.03 & $12.25\pm0.64$ & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
+ResNet34 (ImageNet, train trên Thousand) & 12.03 & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
 \hline
-MobileNetV3 distill từ ArcIris fine-tune & 3.85 & $4.33\pm0.48$ & 0.60 & 4.11 & 98.7 & 3.3M & 6 \\
+MobileNetV3 distill từ ArcIris fine-tune & 3.85 & 0.60 & 4.11 & 98.7 & 3.3M & 6 \\
 \hline
-ArcIris chưa fine-tune & 2.51 & -- & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
+ArcIris chưa fine-tune & 2.51 & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
 \hline
-\textbf{ArcIris fine-tune} & \textbf{1.09} & -- & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
+\textbf{ArcIris fine-tune} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
 \hline
 \end{tabularx}
 \end{table}
-\noindent FNIR là FNIR @ FPIR 1\% (seed 42); ``3 seed'': trung bình $\pm$ độ lệch chuẩn qua seed 42, 43, 44; FRR @ $10^{-4}$
-là FRR @ FAR $10^{-4}$. CPU: thời gian embed 1 ảnh, 4 luồng.
+\noindent FNIR là FNIR @ FPIR 1\% (MobileNetV3, ResNet34, distill: seed 42; trung bình 3 seed ở mục Ablation và
+phần Nhận xét); FRR @ $10^{-4}$ là FRR @ FAR $10^{-4}$. CPU: thời gian embed 1 ảnh, 4 luồng.
 
 \paragraph{Nhận xét.}
 \begin{itemize}
