@@ -352,8 +352,8 @@ def qc_demo(cfg, device, reasons=("spill", "iris_arc", "valid", "offset")):
 SERIES = ("#257de0", "#f47230", "#00b894")                    # xanh / cam / ngọc — thứ tự cố định
 SEG_RUNS = (("UNet++ MobileNetV2", "UnetPlusPlus_mobilenet_v2_e30"), ("UNet++ ResNet34", "UnetPlusPlus_resnet34_e30"),
             ("U-Net MobileNetV2", "Unet_mobilenet_v2_e30"))
-EMB_RUNS = (("MobileNetV3", MNV3), ("ResNet34", "embed_fixed/r34_os32_grid_ch16_d512"),
-            ("MobileNetV3 distill", DISTILL))                       # đường dẫn trong runs/; run chưa có thì bỏ qua
+EMB_RUNS = (("MobileNetV3", MNV3), ("ResNet34", "embed_fixed/r34_os32_grid_ch16_d512"))   # đường dẫn trong runs/
+DISTILL_RUNS = (("seed 42", DISTILL), ("seed 43", DISTILL + "_s43"), ("seed 44", DISTILL + "_s44"))
 
 
 def _curves(axes, runs, root, cols, best_col, best_fn):
@@ -442,10 +442,41 @@ def arciris_curves():
     save(fig, "train_arciris")
 
 
+def distill_curves():
+    """Distill ArcIris ft → MobileNetV3 (3 seed, mỗi seed khởi tạo từ MobileNetV3 cùng seed): phần ArcFace của loss,
+    EER và FNIR @ FPIR 1% trên val. Nét đứt: MobileNetV3 seed 42 (checkpoint được giữ); nét chấm: ArcIris fine-tune."""
+    fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.6))
+    _curves(axes, DISTILL_RUNS, "runs", [("loss", 1, "-"), ("eer", 100, "-"), ("fnir", 100, "-")],
+            {"eer", "fnir"}, lambda log: int(log.loc[log["eer"].idxmin(), "epoch"]))
+    mlog = pd.read_csv(resolve("runs") / MNV3 / "log.csv").dropna(subset=["eer"])
+    mb = mlog.loc[mlog["eer"].idxmin()]
+    alog = pd.read_csv(resolve("runs/embed_ext") / ARC_RUNS[0][1] / "log.csv").dropna(subset=["eer"])
+    ab = alog.loc[alog["eer"].idxmin()]
+    for ax, c in ((axes[1], "eer"), (axes[2], "fnir")):
+        for v, ls, col, name in ((100 * mb[c], "--", "0.6", " MobileNetV3"), (100 * ab[c], ":", "0.35", " ArcIris ft")):
+            ax.axhline(v, color=col, lw=1, ls=ls)
+            ax.text(20.4, v, name, va="center", ha="left", fontsize=7, color=col)
+    for ax in axes:
+        ax.set_xticks(range(0, 21, 5))
+        ax.set_xlim(0, 20.3)
+    axes[0].set(title="ArcFace loss (train)")
+    axes[1].set(title="Val EER (%)", yscale="log")
+    axes[2].set(title="Val FNIR @ FPIR 1% (%)", yscale="log")
+    from matplotlib.ticker import FuncFormatter, NullFormatter
+    for ax in axes[1:]:
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _: f"{v:g}"))
+        ax.yaxis.set_minor_formatter(NullFormatter())
+    axes[1].set_yticks([0.3, 0.5, 0.7, 1.0])
+    axes[2].set_yticks([1, 2, 3, 5, 8])
+    axes[0].legend(frameon=False, fontsize=8)
+    fig.tight_layout()
+    save(fig, "train_distill")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--stem", default="S5253L03", help="ảnh Thousand val dùng minh hoạ")
-    ap.add_argument("--only", choices=["error", "normalize", "qc", "curves", "arciris"], help="chỉ vẽ lại 1 hình")
+    ap.add_argument("--only", choices=["error", "normalize", "qc", "curves", "arciris", "distill"], help="chỉ vẽ lại 1 hình")
     args = ap.parse_args()
     cfg = load_config()
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -454,6 +485,9 @@ if __name__ == "__main__":
         sys.exit()
     if args.only == "arciris":
         arciris_curves()
+        sys.exit()
+    if args.only == "distill":
+        distill_curves()
         sys.exit()
     if args.only:
         {"error": error_demo, "normalize": normalize_demo, "qc": qc_demo}[args.only](cfg, device)
@@ -468,3 +502,4 @@ if __name__ == "__main__":
     qc_demo(cfg, device)
     training_curves()
     arciris_curves()
+    distill_curves()
