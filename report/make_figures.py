@@ -225,13 +225,14 @@ def fit_demo(cfg, df, cache, k=2):
         draw_circle(ax, f["iris"], GREEN)
     pairs_figure(groups, cache, draw, "fit_demo")
 
-def error_demo(cfg, device, extra=()):
-    """Val, hệ thống cuối (ArcIris fine-tune), ngưỡng FPIR 1%: 2 ca nhận nhầm + 2 ca bị từ chối điểm thấp nhất
-    (mỗi người 1 ca) + `extra`. Cột: probe | kết quả hệ thống | ground truth (ảnh gallery đúng người giống nhất)."""
+def error_demo(cfg, device, extra=(), split="val", name="error_demo", n_rej=6):
+    """Hệ thống cuối (ArcIris fine-tune) trên `split` (val / thousand_test), mọi người đều đăng ký, ngưỡng FPIR 1% chọn
+    trên chính tập đó: 2 ca top-1 sai + `n_rej` ca bị từ chối điểm thấp nhất (mỗi người 1 ca) + `extra`.
+    Cột: probe | kết quả hệ thống | ground truth (ảnh gallery đúng người giống nhất)."""
     run = resolve(FINAL)
     cfg = dict(cfg, embedder=load_config(run / "config.yaml")["embedder"])
     model = load_embedder(cfg["embedder"], device, run / "best.pth")
-    v = load_set(cfg, "val")
+    v = load_set(cfg, split)
     S = all_scores(cfg, model, v, device, ("embedder",))[0]["embedder"]      # hệ thống cuối: ArcIris ft (không fusion)
     it, ok, stems = v["items"], v["ok"], np.array(v["stems"])
     role, cls = it.role.to_numpy(), it.cls.to_numpy()
@@ -243,7 +244,7 @@ def error_demo(cfg, device, extra=()):
     rejected = ~wrong & (best < thr)
     by_score = lambda m: [i for i in np.flatnonzero(m)[np.argsort(best[m])]]
     rows, seen = [], set()
-    for idx, k in ((by_score(wrong), 2), (by_score(rejected), 6)):
+    for idx, k in ((by_score(wrong), 2), (by_score(rejected), n_rej)):
         n = 0
         for i in idx:
             if stems[pr[i]][:5] in seen or n == k:
@@ -276,7 +277,7 @@ def error_demo(cfg, device, extra=()):
             if ax is not b or wrong[i]:
                 ax.axis("off")
     plt.subplots_adjust(wspace=0.03, hspace=0.15, left=0.01, right=0.99, top=0.97, bottom=0.01)
-    save(fig, "error_demo")
+    save(fig, name)
 
 def normalize_demo(cfg, device, stems=("S5048L00", "S5003L03")):
     """2 ảnh lấy từ hình fit_demo. Mỗi hàng: ảnh fit (CLAHE + 2 đường tròn + điểm biên iris) → dải rubber sheet 64×512
@@ -476,7 +477,7 @@ def distill_curves():
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--stem", default="S5253L03", help="ảnh Thousand val dùng minh hoạ")
-    ap.add_argument("--only", choices=["error", "normalize", "qc", "curves", "arciris", "distill"], help="chỉ vẽ lại 1 hình")
+    ap.add_argument("--only", choices=["error", "error_test", "normalize", "qc", "curves", "arciris", "distill"], help="chỉ vẽ lại 1 hình")
     args = ap.parse_args()
     cfg = load_config()
     device = "cuda" if torch.cuda.is_available() else "cpu"
@@ -490,7 +491,8 @@ if __name__ == "__main__":
         distill_curves()
         sys.exit()
     if args.only:
-        {"error": error_demo, "normalize": normalize_demo, "qc": qc_demo}[args.only](cfg, device)
+        {"error": error_demo, "normalize": normalize_demo, "qc": qc_demo,
+         "error_test": lambda c, d: error_demo(c, d, split="thousand_test", name="error_demo_test", n_rej=4)}[args.only](cfg, device)
         sys.exit()
     pipeline_figure(cfg, args.stem, device)
     architecture_figure()
@@ -498,6 +500,7 @@ if __name__ == "__main__":
     seg_demo(df, cache)
     fit_demo(cfg, df, cache)
     error_demo(cfg, device)
+    error_demo(cfg, device, split="thousand_test", name="error_demo_test", n_rej=4)
     normalize_demo(cfg, device)
     qc_demo(cfg, device)
     training_curves()
