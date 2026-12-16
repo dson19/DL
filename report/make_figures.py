@@ -34,7 +34,7 @@ from iris.segment.model import IRIS, PUPIL, load_model, predict
 OUT = Path(__file__).resolve().parent / "figures"
 FINAL = "models/arciris_ft"                                      # embedder của hệ thống cuối (ArcIris fine-tune)
 MNV3 = "embed_fixed/mnv3_os32_grid_ch16_d512"                       # MobileNetV3 cấu hình chốt, seed 42 (trong runs/)
-DISTILL = "embed/mnv3_distill_arciris_init"                         # distill ArcIris ft → MobileNetV3, khởi tạo từ best.pth của MNV3
+DISTILL = "embed/mnv3_distill_arciris_proj_head"                    # distill ArcIris ft → MobileNetV3 (lớp chiếu, head từ MNv3), seed 42
 GREEN, RED, BLUE = (0.2, 0.8, 0.2), (0.9, 0.2, 0.2), (0.25, 0.45, 0.85)
 plt.rcParams.update({"font.size": 9, "axes.titlesize": 9})
 

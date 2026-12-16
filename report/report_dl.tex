@@ -18,6 +18,7 @@
 \usepackage{needspace}                                   % không để tiêu đề mục mồ côi cuối trang
 \usepackage[section]{placeins}                       % hình/bảng không trôi sang mục khác
 \usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{makecell}
 \graphicspath{{figures/}}
 \usepackage{enumitem}
 \setlist{itemsep=2pt,topsep=4pt}
@@ -100,7 +101,7 @@ IrisCode (baseline) & 5.39 & 1.61 & 1.09 & 97.55 \\
   \item Với MobileNetV3 và ResNet34, \textbf{giữ vị trí vân} (Conv $1\times1$ trên từng ô thay cho global pooling) làm
         FNIR giảm khoảng một nửa; MobileNetV3 tốt hơn ResNet34 ở mọi cấu hình dù nhẹ hơn khoảng 6.5 lần.
   \item \textbf{Distill} ArcIris sang MobileNetV3 cho model 3.3M tham số (khoảng 6\,ms trên CPU) tốt hơn IrisCode
-        trên test (FNIR 4.77\%, EER 0.54\%), dù còn xa ArcIris fine-tune.
+        trên test (FNIR 4.23\%, EER 0.51\%), ổn định qua 3 seed, dù còn xa ArcIris fine-tune.
   \item Lỗi còn lại trên val chỉ còn 6/1000 probe, đều là ảnh đeo \textbf{kính}; không có ca nào bị nhận nhầm
         sang người khác.
 \end{itemize}
@@ -161,10 +162,12 @@ Test & Thousand & 200 & 400 & 4\,000 & 50 \\
   \item \textbf{Gallery và probe.} Mỗi mắt có 10 ảnh: 5 ảnh đầu làm gallery (ảnh đăng ký), 5 ảnh còn
         lại làm probe (ảnh truy vấn). Điểm của một danh tính là điểm cao nhất giữa probe và các ảnh
         gallery của danh tính đó.
-  \item \textbf{Người lạ.} Mỗi lần đánh giá, chọn ngẫu nhiên khoảng 1/4 số người làm người lạ (loại khỏi
-        gallery, ảnh của họ chỉ dùng làm probe), lặp 10 lần với các nhóm người lạ khác nhau rồi lấy trung bình.
-        Đây là chia ngẫu nhiên lặp lại trên tập đánh giá, không phải k-fold: model không train lại, mỗi lần chỉ
-        đổi người nào đóng vai người lạ.
+  \item \textbf{Người lạ.} Mỗi lần đánh giá, chia ngẫu nhiên theo người với tỉ lệ 1:3: 50 trong 200 người test
+        (25 trong 100 người val) làm người lạ, loại khỏi gallery, ảnh của họ chỉ dùng làm probe; những người còn lại
+        được đăng ký. Lặp 10 lần với các nhóm người lạ khác nhau, báo \textbf{trung bình $\pm$ độ lệch chuẩn} qua
+        10 lần. Đây là chia ngẫu nhiên lặp lại trên tập đánh giá, không phải k-fold: model không train lại, mỗi lần
+        chỉ đổi người nào đóng vai người lạ. Tỉ lệ 1:3 không phải chuẩn chung mà là lựa chọn cân bằng: đủ người lạ
+        (500 probe trên test) để ngưỡng ở FPIR 1\% không quá nhiễu, và gallery vẫn đủ lớn (300 mắt).
   \item \textbf{Ảnh trượt kiểm tra chất lượng (QC).} Ảnh gallery trượt QC bị bỏ (mắt không còn ảnh gallery
         nào thì tính là không đăng ký được, FTE); ảnh probe trượt QC tính là bị từ chối, tức được tính vào FNIR
         chứ không bị loại khỏi phép đo.
@@ -174,7 +177,8 @@ Test & Thousand & 200 & 400 & 4\,000 & 50 \\
 
 \Needspace{10\baselineskip}
 \subsection{Chỉ số đánh giá}
-Hệ thống được đo ở ba chế độ, từ dễ đến khó: xác thực 1:1, nhận dạng tập đóng và nhận dạng tập mở.
+Các chỉ số theo chuẩn thường dùng: FAR / FRR, EER theo ISO/IEC 19795-1 và FNIR @ FPIR là chỉ số NIST dùng để
+xếp hạng thuật toán iris (IREX).
 \begin{table}[H]
 \centering
 \caption{Các chỉ số đánh giá}
@@ -183,19 +187,13 @@ Hệ thống được đo ở ba chế độ, từ dễ đến khó: xác thực
 \hline
 Chỉ số & Ý nghĩa \\
 \hline
-\multicolumn{2}{|l|}{\emph{Xác thực (1:1) — so một cặp ảnh: cùng mắt hay không}} \\
-\hline
 FAR / FRR & tỉ lệ cặp khác người bị chấp nhận / cặp cùng mắt bị từ chối \\
 \hline
 EER & mức lỗi tại ngưỡng mà FAR = FRR; thấp hơn là tốt hơn \\
 \hline
 FRR @ FAR $10^{-3}$, $10^{-4}$ & tỉ lệ cặp cùng mắt bị từ chối tại ngưỡng chỉ cho 0.1\% / 0.01\% cặp khác người lọt; tính trên ảnh qua QC (FTE báo riêng); càng thấp càng tốt \\
 \hline
-\multicolumn{2}{|l|}{\emph{Nhận dạng tập đóng (1:N) — mọi probe đều có trong gallery}} \\
-\hline
-Rank-1 & tỉ lệ probe có danh tính điểm cao nhất là đúng người, không dùng ngưỡng \\
-\hline
-\multicolumn{2}{|l|}{\emph{Nhận dạng tập mở (1:N) — có người lạ}} \\
+Rank-1 / Rank-5 & tỉ lệ probe có danh tính đúng đứng đầu / nằm trong 5 danh tính điểm cao nhất (mọi người đều đăng ký, không dùng ngưỡng) \\
 \hline
 FPIR & tỉ lệ người lạ bị nhận nhầm là một người trong gallery (điểm cao nhất vượt ngưỡng) \\
 \hline
@@ -535,8 +533,8 @@ thường), nên toàn bộ kiến thức về vân mống mắt phải học t�
 
 \paragraph{MobileNetV3 distill từ ArcIris.} ArcIris chính xác hơn nhiều nhưng nặng gấp khoảng 26 lần MobileNetV3.
 Để có model nhẹ mà vẫn tận dụng được ArcIris, MobileNetV3 (cùng kiến trúc như trên) được dùng làm \emph{student}
-học bám embedding của ArcIris fine-tune (\emph{teacher}), song song với loss ArcFace thông thường. Teacher chỉ dùng
-lúc train; khi chạy chỉ cần student (chi tiết ở mục~\ref{sec:train}).
+học bám embedding của ArcIris fine-tune (\emph{teacher}) qua một lớp chiếu, song song với loss ArcFace thông thường.
+Teacher và lớp chiếu chỉ dùng lúc train; khi chạy chỉ cần student (chi tiết ở mục~\ref{sec:train}).
 
 \Needspace{10\baselineskip}
 \subsection{Huấn luyện}
@@ -560,14 +558,27 @@ lúc train; khi chạy chỉ cần student (chi tiết ở mục~\ref{sec:train}
         (weight decay $5\cdot10^{-4}$), head lr $10^{-3}$, warmup 1 epoch rồi cosine, batch 32, AMP; chấm EER trên
         val mỗi epoch và giữ checkpoint tốt nhất (khoảng 3.2 phút mỗi epoch trên RTX 3060). Lịch học:
         \textbf{lr $\mathbf{5\cdot10^{-5}}$, 30 epoch} (Hình~\ref{fig:train_arciris}); checkpoint tốt nhất ở epoch 20.
-  \item \textbf{Distill ArcIris sang MobileNetV3:} student là MobileNetV3 cấu hình chốt, \textbf{khởi tạo từ
-        checkpoint tốt nhất của MobileNetV3 đã train} ở trên (epoch 28); teacher là ArcIris fine-tune, đóng băng,
-        chạy trên cùng ảnh đã augment với student. Loss:
-        \[ \mathcal{L} = \mathcal{L}_\text{ArcFace} + 10\cdot\bigl(1 - \cos(e_s, e_t)\bigr), \]
-        với $e_s$, $e_t$ là embedding 512 chiều của student và teacher. Head ArcFace được khởi tạo bằng embedding
-        trung bình từng lớp của teacher. AdamW lr $5\cdot10^{-5}$, warmup 1 epoch rồi cosine, \textbf{20 epoch},
-        batch 128; giữ checkpoint có EER val thấp nhất (epoch 20, tức tổng cộng 48 epoch kể cả 28 epoch của
-        MobileNetV3). Khi chạy chỉ cần student, nên vẫn là 3.3M tham số và khoảng 6\,ms mỗi ảnh trên CPU.
+  \item \textbf{Distill ArcIris sang MobileNetV3:}
+        \begin{itemize}
+          \item \textbf{Student:} MobileNetV3 cấu hình chốt, nạp nguyên model và head ArcFace từ checkpoint tốt
+                nhất của MobileNetV3 đã train ở trên (epoch 28), nên loss bắt đầu từ mức MobileNetV3 đã đạt.
+          \item \textbf{Teacher:} ArcIris fine-tune, đóng băng, chạy trên cùng ảnh đã augment với student.
+          \item \textbf{Lớp chiếu $P$:} Linear $512\rightarrow512$ không bias, đổi embedding của student sang không
+                gian của teacher trước khi so. Hai mạng train riêng nên hệ trục embedding khác nhau; $P$ lo phần
+                ``xoay'' giữa hai không gian, để student giữ không gian của mình và chỉ học cách teacher xếp các ảnh
+                gần hay xa nhau. $P$ được khởi tạo bằng phép xoay Procrustes giữa tâm lớp của student và của teacher
+                (lời giải đóng qua SVD) rồi học tiếp.
+          \item \textbf{Loss:}
+                \[ \mathcal{L} = \mathcal{L}_\text{ArcFace}(e_s) + 10\cdot\bigl(1 - \cos(P e_s, e_t)\bigr), \]
+                với $e_s$, $e_t$ là embedding 512 chiều của student và teacher.
+          \item AdamW lr $5\cdot10^{-5}$ (head và $P$: $\times10$), warmup 1 epoch rồi cosine, \textbf{20 epoch}, batch
+                128; giữ checkpoint có EER val thấp nhất (epoch 20). Chạy với 3 seed (42, 43, 44), mỗi seed khởi tạo
+                từ MobileNetV3 cùng seed.
+          \item Khi chạy chỉ cần student, nên vẫn là 3.3M tham số và khoảng 6\,ms mỗi ảnh trên CPU.
+        \end{itemize}
+        Bản đầu tiên không có lớp chiếu và khởi tạo head bằng tâm lớp của teacher: embedding của student gần như
+        vuông góc với các tâm lớp này nên loss quay về mức model chưa train, và kết quả kém hơn (FNIR val 4.29\%
+        so với 3.85\%).
 \end{itemize}
 
 \begin{figure}[!htbp]
@@ -577,8 +588,8 @@ lúc train; khi chạy chỉ cần student (chi tiết ở mục~\ref{sec:train}
 seed 42) và MobileNetV3 distill. Trái: loss ArcFace trên tập train (với distill: chỉ phần ArcFace, không tính
 phần bám teacher); giữa: EER trên Thousand val (trục log, chấm mỗi 2 epoch); phải: Rank-1 trên val. Chấm tròn:
 checkpoint được giữ (EER val thấp nhất). MobileNetV3 hội tụ sau khoảng 15--20 epoch và gần như phẳng về sau;
-ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn. Đường distill vẽ nối tiếp từ epoch 28 của MobileNetV3 (checkpoint
-nó được khởi tạo); loss bắt đầu cao vì head ArcFace được khởi tạo lại từ teacher.}
+ResNet34 hội tụ chậm hơn và dừng ở EER cao hơn hẳn. Distill (20 epoch, khởi tạo từ MobileNetV3 đã train) bắt đầu
+từ mức của MobileNetV3 và giảm EER thêm khoảng một phần ba.}
 \label{fig:train_embed}
 \end{figure}
 
@@ -612,7 +623,7 @@ vị trí); ``GAP'': gộp mọi ô. Các cột cấu hình chạy seed 42; cộ
 \hline
 MobileNetV3 (3.3M) & 13.43 & 6.67 & 9.05 & \textbf{5.96} & $7.21\pm1.17$ \\
 \hline
-ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & -- \\
+ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & $12.25\pm0.64$ \\
 \hline
 \end{tabularx}
 \end{table}
@@ -634,8 +645,8 @@ ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & -- \\
         nhẹ nhất.
   \item \textbf{ResNet34 kém ở mọi cấu hình} (khoảng gấp đôi FNIR) dù nặng gấp khoảng 6.5 lần, nên
         \textbf{MobileNetV3} được chọn.
-  \item Dao động giữa các seed khá lớn (5.96--8.28) do val chỉ có 100 người: ở FPIR 1\%, mỗi probe bị từ chối
-        thêm làm FNIR đổi khoảng 0.13 điểm.
+  \item Dao động giữa các seed khá lớn (MobileNetV3 5.96--8.28, ResNet34 11.75--12.97) do val chỉ có 100 người:
+        ở FPIR 1\%, mỗi probe bị từ chối thêm làm FNIR đổi khoảng 0.13 điểm. ResNet34 kém MobileNetV3 ở cả 3 seed.
 \end{itemize}
 
 \Needspace{10\baselineskip}
@@ -646,36 +657,37 @@ ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & -- \\
 \label{tab:embedders}
 \small
 \setlength{\tabcolsep}{3.5pt}
-\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|c|}
 \hline
-Embedder & FNIR (\%) & EER (\%) & FRR @ $10^{-4}$ (\%) & Rank-1 (\%) & Tham số & CPU (ms) \\
+Embedder & FNIR (\%) & FNIR 3 seed & EER (\%) & FRR @ $10^{-4}$ (\%) & Rank-1 (\%) & Tham số & CPU (ms) \\
 \hline
-MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
+MobileNetV3 (ImageNet, train trên Thousand) & 5.96 & $7.21\pm1.17$ & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
 \hline
-ResNet34 (ImageNet, train trên Thousand) & 12.03 & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
+ResNet34 (ImageNet, train trên Thousand) & 12.03 & $12.25\pm0.64$ & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
 \hline
-MobileNetV3 distill từ ArcIris fine-tune & 4.29 & 0.65 & 5.72 & 98.8 & 3.3M & 6 \\
+MobileNetV3 distill từ ArcIris fine-tune & 3.85 & $4.33\pm0.48$ & 0.60 & 4.11 & 98.7 & 3.3M & 6 \\
 \hline
-ArcIris chưa fine-tune & 2.51 & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
+ArcIris chưa fine-tune & 2.51 & -- & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
 \hline
-\textbf{ArcIris fine-tune} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
+\textbf{ArcIris fine-tune} & \textbf{1.09} & -- & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
 \hline
 \end{tabularx}
 \end{table}
-\noindent FNIR là FNIR @ FPIR 1\%; FRR @ $10^{-4}$ là FRR @ FAR $10^{-4}$. CPU: thời gian embed 1 ảnh, 4 luồng.
+\noindent FNIR là FNIR @ FPIR 1\% (seed 42); ``3 seed'': trung bình $\pm$ độ lệch chuẩn qua seed 42, 43, 44; FRR @ $10^{-4}$
+là FRR @ FAR $10^{-4}$. CPU: thời gian embed 1 ảnh, 4 luồng.
 
 \paragraph{Nhận xét.}
 \begin{itemize}
   \item \textbf{Pretrain trên ảnh mống mắt là yếu tố quyết định.} Chưa fine-tune, ArcIris đã có FNIR thấp hơn
         MobileNetV3 hơn 2 lần (2.51\% so với 5.96\%), dù chưa từng thấy ảnh CASIA. Fine-tune trên Thousand giảm
         thêm hơn một nửa (1.09\%).
-  \item \textbf{Distill thu hẹp một phần khoảng cách mà vẫn giữ model nhẹ.} Học bám embedding của ArcIris fine-tune
-        giảm FNIR val của MobileNetV3 từ 5.96\% xuống 4.29\% và EER từ 0.93\% xuống 0.65\%, với cùng 3.3M tham số
-        và 6\,ms. Phần lớn cải thiện đến trong 6 epoch distill đầu, trong khi MobileNetV3 không có teacher đã
-        chững lại quanh EER 0.93--0.98\% từ epoch 20 và lr đã giảm gần về 0 (Hình~\ref{fig:train_embed}), nên
-        cải thiện chủ yếu đến từ teacher chứ không phải từ số epoch thêm. Distill khởi tạo từ ImageNet (30 epoch)
-        chỉ đạt FNIR val 5.93\%, ngang MobileNetV3: khởi tạo từ model đã train là cần thiết. Student vẫn còn
-        cách teacher khoảng 4 lần FNIR.
+  \item \textbf{Distill thu hẹp một phần khoảng cách mà vẫn giữ model nhẹ.} Học bám ArcIris fine-tune giảm FNIR
+        val của MobileNetV3 từ $7.21\pm1.17$\% xuống $4.33\pm0.48$\% (trung bình 3 seed) và EER từ 0.93\% xuống
+        0.57\%, với cùng 3.3M tham số và 6\,ms; seed nào cũng cải thiện, và dao động giữa các seed nhỏ đi. MobileNetV3
+        không có teacher đã chững lại từ epoch 20 khi lr giảm gần về 0 (Hình~\ref{fig:train_embed}), nên cải thiện
+        chủ yếu đến từ teacher chứ không phải từ số epoch thêm. Distill khởi tạo từ ImageNet (30 epoch) chỉ đạt FNIR
+        val 5.93\%, ngang MobileNetV3: khởi tạo từ model đã train là cần thiết. Student vẫn còn cách teacher khoảng
+        3.5 lần FNIR.
   \item \textbf{Cái giá là tốc độ:} trên CPU, ArcIris mất khoảng 164\,ms mỗi ảnh so với 6\,ms của MobileNetV3, và
         nặng gấp khoảng 26 lần.
   \item Từ đây, \textbf{embedder của hệ thống cuối là ArcIris fine-tune (lr $5\cdot10^{-5}$, 30 epoch)}.
@@ -742,83 +754,80 @@ Có hai nguồn để ước lượng tỉ lệ này:
 \section{Kết quả trên tập test}
 %==============================================================================
 \Needspace{10\baselineskip}
-\subsection{Nhận dạng tập mở}
-Thousand test: 200 người (400 mắt), mỗi lần chia 50 người làm người lạ. Dòng in đậm là hệ thống cuối. Cột ``ngưỡng
-trên tập'' đặt ngưỡng ngay trên tập test (biết trước người lạ, không dùng được thực tế, chỉ để so sánh khả năng
-phân tách), kèm khoảng tin cậy 95\% (bootstrap theo người); hai cột sau là ngưỡng dùng được thật, kèm FPIR thật
-đạt được (mục tiêu 1\%). \textbf{Cột cuối (hiệu chỉnh từ gallery) là cách dùng khi triển khai.}
+\subsection{Kết quả}
+Thousand test: 200 người (400 mắt), mỗi lần chia 50 người lạ, FTE 0\% (mọi mắt đều đăng ký được). Dòng in đậm là hệ
+thống cuối; MobileNetV3 và distill là seed 42. FNIR là FNIR @ FPIR 1\%, kèm $\pm$ độ lệch chuẩn qua 10 lần chia
+người lạ. Cột ``ngưỡng trên tập'' đặt ngưỡng ngay trên tập test (biết trước người lạ, không dùng được thực tế, chỉ
+để so khả năng phân tách); hai cột sau là ngưỡng dùng được thật, kèm FPIR thật đạt được (mục tiêu 1\%).
+\textbf{Cột ``hiệu chỉnh gallery'' là cách dùng khi triển khai.}
 \begin{table}[H]
 \centering
-\caption{Nhận dạng tập mở trên Thousand test (FNIR @ FPIR 1\%)}
+\caption{Kết quả trên Thousand test (\%)}
 \label{tab:openset}
-\small
-\begin{tabularx}{\linewidth}{|L|c|c|c|}
+\scriptsize
+\setlength{\tabcolsep}{2.6pt}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|c|c|}
 \hline
- & FNIR (\%), ngưỡng trên tập & \multicolumn{2}{c|}{FNIR / FPIR thật (\%)} \\
-\cline{3-4}
-Phương pháp & [KTC 95\%] & ngưỡng val & hiệu chỉnh gallery \\
+ & \multicolumn{3}{c|}{FNIR @ FPIR 1\%} & & FRR @ & FRR @ & & \\
+\cline{2-4}
+Phương pháp & ngưỡng trên tập & \makecell{ngưỡng val\\FNIR / FPIR} & \makecell{hiệu chỉnh gallery\\FNIR / FPIR} & EER & FAR $10^{-3}$ & FAR $10^{-4}$ & Rank-1 & Rank-5 \\
 \hline
-IrisCode (baseline) & 5.77 [3.66, 8.80] & 6.98 / 0.58 & 5.39 / 1.61 \\
+IrisCode (baseline) & $5.77\pm0.40$ & 6.98 / 0.58 & $5.39\pm0.53$ / 1.61 & 1.09 & 2.79 & 5.55 & 97.55 & 98.45 \\
 \hline
-MobileNetV3 & 6.50 [3.67, 10.47] & 5.74 / 1.72 & 5.80 / 1.73 \\
+MobileNetV3 & $6.50\pm1.06$ & 5.74 / 1.72 & $5.80\pm0.60$ / 1.73 & 0.86 & 2.70 & 5.83 & 98.20 & 98.85 \\
 \hline
-ResNet34 & 12.85 [8.20, 17.20] & 13.43 / 0.85 & 11.29 / 1.77 \\
+ResNet34 & $12.85\pm0.70$ & 13.43 / 0.85 & $11.29\pm1.24$ / 1.77 & 1.63 & 5.65 & 12.30 & 96.45 & 98.25 \\
 \hline
-MobileNetV3 distill & 5.11 [2.87, 8.07] & 4.77 / 1.57 & 4.77 / 1.66 \\
+MobileNetV3 distill & $4.83\pm0.92$ & 4.06 / 2.00 & $4.23\pm0.71$ / 1.91 & 0.51 & 1.37 & 3.41 & 98.80 & 99.05 \\
 \hline
-ArcIris chưa fine-tune & 3.19 [1.67, 5.27] & 3.06 / 1.29 & 3.03 / 1.55 \\
+ArcIris chưa fine-tune & $3.19\pm0.49$ & 3.06 / 1.29 & $3.03\pm0.39$ / 1.55 & 0.57 & 1.20 & 2.35 & 98.75 & 98.95 \\
 \hline
-\textbf{ArcIris fine-tune} & \textbf{1.37 [0.53, 2.53]} & 1.21 / 1.50 & \textbf{1.54 / 0.88} \\
+\textbf{ArcIris fine-tune} & $\mathbf{1.37\pm0.27}$ & \textbf{1.21} / 1.50 & $\mathbf{1.54\pm0.35}$ / 0.88 & \textbf{0.15} & \textbf{0.20} & \textbf{0.55} & \textbf{99.00} & \textbf{99.05} \\
 \hline
 \end{tabularx}
 \end{table}
 
-\Needspace{10\baselineskip}
-\subsection{Xác thực 1:1 và nhận dạng tập đóng}
-FTE trên Thousand test: 0\% (mọi mắt đều đăng ký được).
+\paragraph{MobileNetV3 và distill qua 3 seed.} Mỗi seed của distill khởi tạo từ MobileNetV3 cùng seed:
 \begin{table}[H]
 \centering
-\caption{Xác thực 1:1 và nhận dạng tập đóng trên Thousand test}
+\caption{MobileNetV3 và MobileNetV3 distill qua 3 seed trên Thousand test (\%)}
+\label{tab:seeds}
 \small
-\begin{tabularx}{\linewidth}{|L|c|c|c|c|}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|}
 \hline
-Phương pháp & Rank-1 (\%) & EER (\%) & FRR @ FAR $10^{-3}$ (\%) & FRR @ FAR $10^{-4}$ (\%) \\
+ & \multicolumn{2}{c|}{FNIR @ FPIR 1\%, ngưỡng trên tập} & FNIR / FPIR & & \\
+\cline{2-3}
+Model & seed 42 / 43 / 44 & trung bình & hiệu chỉnh gallery & EER & FRR @ FAR $10^{-4}$ \\
 \hline
-IrisCode (baseline) & 97.55 & 1.09 & 2.79 & 5.55 \\
+MobileNetV3 & 6.50 / 6.39 / 7.26 & $6.72\pm0.47$ & 6.30 / 1.63 & 0.89 & 5.88 \\
 \hline
-MobileNetV3 & 98.20 & 0.86 & 2.70 & 5.83 \\
-\hline
-ResNet34 & 96.45 & 1.63 & 5.65 & 12.30 \\
-\hline
-MobileNetV3 distill & 98.90 & 0.54 & 1.65 & 4.08 \\
-\hline
-ArcIris chưa fine-tune & 98.75 & 0.57 & 1.20 & 2.35 \\
-\hline
-\textbf{ArcIris fine-tune} & \textbf{99.00} & \textbf{0.15} & \textbf{0.20} & \textbf{0.55} \\
+MobileNetV3 distill & 4.83 / 4.61 / 4.95 & $\mathbf{4.80\pm0.17}$ & \textbf{4.50} / 1.69 & \textbf{0.53} & \textbf{3.34} \\
 \hline
 \end{tabularx}
 \end{table}
+\noindent Ba cột cuối là trung bình 3 seed; ``trung bình'' kèm độ lệch chuẩn qua 3 seed.
 
 \Needspace{10\baselineskip}
 \subsection{Phân tích}
 \begin{itemize}
   \item \textbf{ArcIris fine-tune tốt nhất ở mọi chỉ số.} FNIR 1.54\% so với 5.39\% của IrisCode (ngưỡng hiệu chỉnh
-        từ gallery); khoảng tin cậy của hai phương pháp không chồng nhau ([0.53, 2.53] so với [3.66, 8.80]), nên
-        chênh lệch là thật chứ không do 200 người test. Ở chế độ 1:1, FRR @ FAR $10^{-4}$ giảm khoảng 10 lần
-        (5.55\% $\rightarrow$ 0.55\%).
+        từ gallery); chênh lệch 3.9 điểm, lớn hơn nhiều dao động giữa các lần chia người lạ ($\pm0.35$ và
+        $\pm0.53$). FRR @ FAR $10^{-4}$ giảm khoảng 10 lần (5.55\% $\rightarrow$ 0.55\%).
   \item \textbf{Pretrain trên ảnh mống mắt thay đổi kết quả nhiều nhất.} ArcIris chưa fine-tune đã tốt hơn cả IrisCode
         lẫn MobileNetV3 (FNIR 3.03\%); fine-tune trên Thousand train giảm tiếp một nửa.
   \item \textbf{MobileNetV3 (chưa distill) chỉ ngang IrisCode.} MobileNetV3 có EER và Rank-1 tốt hơn IrisCode (0.86\% so
         với 1.09\%, 98.20\% so với 97.55\%) nhưng FNIR @ FPIR 1\% và FRR @ FAR $10^{-4}$ thì tương đương: ở vùng
         ngưỡng chặt, mạng train từ ImageNet trên 700 người chưa tách người lạ tốt hơn đặc trưng pha thủ công.
         ResNet34 kém nhất ở mọi chỉ số.
-  \item \textbf{Distill đưa MobileNetV3 vượt IrisCode ở mọi chỉ số} (FNIR 4.77\% so với 5.39\%, EER 0.54\% so với
-        1.09\%, FRR @ FAR $10^{-4}$ 4.08\% so với 5.55\%) mà vẫn chỉ 3.3M tham số; tuy vậy khoảng tin cậy FNIR còn
-        chồng với IrisCode và MobileNetV3 không distill, và còn cách ArcIris fine-tune khoảng 3 lần.
+  \item \textbf{Distill đưa MobileNetV3 vượt IrisCode} (FNIR 4.23\% so với 5.39\%, EER 0.51\% so với 1.09\%, FRR @ FAR
+        $10^{-4}$ 3.41\% so với 5.55\%) mà vẫn chỉ 3.3M tham số. Kết quả lặp lại ở cả 3 seed
+        (Bảng~\ref{tab:seeds}): seed nào distill cũng hơn MobileNetV3 khoảng 1.5--2.3 điểm FNIR, và dao động giữa
+        các seed nhỏ hơn ($\pm0.17$ so với $\pm0.47$). Student vẫn còn cách ArcIris fine-tune khoảng 3 lần.
   \item \textbf{Ngưỡng:} trên cùng camera, ngưỡng từ val và ngưỡng hiệu chỉnh từ gallery cho FNIR gần nhau và FPIR
-        thật trong khoảng 0.6--1.8\%. Hiệu chỉnh từ gallery không cần tập val có nhãn, nên là cách dùng trong demo.
-  \item \textbf{Lưu ý khi đọc số:} test chỉ có 200 người, mỗi lần chia 50 người lạ, nên khoảng tin cậy rộng (khoảng
-        $\pm1$--$5$ điểm); chênh lệch dưới khoảng 1 điểm giữa các phương pháp gần nhau không có ý nghĩa thống kê.
+        thật trong khoảng 0.6--2\%. Hiệu chỉnh từ gallery không cần tập val có nhãn, nên là cách dùng trong demo.
+  \item \textbf{Lưu ý khi đọc số:} test chỉ có 200 người, mỗi lần chia 50 người lạ, nên FNIR dao động khoảng
+        $\pm0.3$--$1.2$ điểm giữa các lần chia; chênh lệch nhỏ hơn mức này giữa các phương pháp gần nhau không
+        đủ để kết luận.
 \end{itemize}
 
 \Needspace{14\baselineskip}
@@ -854,7 +863,8 @@ ca đều bị từ chối dù điểm cao nhất thuộc đúng người, và �
   \item \textbf{Chỉ đánh giá trên một bộ dữ liệu, một camera:} train và test đều trên CASIA-Iris-Thousand; chưa đo
         khi đổi camera hay trên dữ liệu chụp bằng thiết bị sẽ dùng khi triển khai.
   \item \textbf{Tập val và test nhỏ:} 100 và 200 người, nên dao động giữa các seed của MobileNetV3
-        ($\pm1.2$ điểm FNIR) lớn hơn nhiều chênh lệch trong ablation, và khoảng tin cậy trên test rộng.
+        ($\pm1.2$ điểm FNIR trên val) lớn hơn nhiều chênh lệch trong ablation, và FNIR trên test dao động khoảng
+        $\pm0.3$--$1.2$ điểm giữa các lần chia người lạ.
   \item \textbf{Kính là điểm yếu chính}, chiếm toàn bộ lỗi còn lại của hệ thống cuối trên val.
   \item \textbf{ArcIris nặng:} 85.9M tham số, khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms của MobileNetV3; cần đo
         lại trên thiết bị triển khai và có thể cần GPU.
@@ -882,7 +892,7 @@ Lê Kế Đức & Normalize: fit hai đường tròn (trung trực hai cung biê
 \hline
 Nguyễn Hoàng Trung Kiên & Tìm hiểu đề tài và các nghiên cứu liên quan; dataset (CASIA-Iris-Thousand, nhãn UFPR), chia tập theo người; tiền xử lý (CLAHE); tổng hợp và viết báo cáo & 16\% \\
 \hline
-Ngô Đức Huy & Giao thức đánh giá (FNIR @ FPIR, bootstrap); chọn ngưỡng và hiệu chỉnh ngưỡng từ gallery & 16\% \\
+Ngô Đức Huy & Giao thức đánh giá (FNIR @ FPIR, chia người lạ lặp lại); chọn ngưỡng và hiệu chỉnh ngưỡng từ gallery & 16\% \\
 \hline
 Nguyễn Đức Anh & Backbone ResNet34 cho embedder (cùng các cấu hình ablation để so với MobileNetV3); phân tích lỗi; demo Gradio, Docker và đóng gói repo (README, tải trọng số) & 16\% \\
 \hline
@@ -913,7 +923,7 @@ Ba lựa chọn đóng góp nhiều nhất vào kết quả này:
 
 Cái giá của ArcIris là tốc độ và giấy phép: mạng nặng 85.9M tham số (khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms
 của MobileNetV3) và trọng số chỉ được dùng cho nghiên cứu. Khi cần model nhẹ, MobileNetV3 distill từ ArcIris
-(3.3M tham số) đạt FNIR 4.77\%, tốt hơn IrisCode. Điểm yếu còn lại là ảnh đeo kính, nhưng các lỗi này đều
+(3.3M tham số) đạt FNIR 4.23\%, tốt hơn IrisCode ở cả 3 seed. Điểm yếu còn lại là ảnh đeo kính, nhưng các lỗi này đều
 là từ chối chứ không nhận nhầm sang người khác.
 
 \Needspace{10\baselineskip}

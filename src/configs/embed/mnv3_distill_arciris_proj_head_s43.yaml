@@ -1,0 +1,21 @@
+# seed 43 — # Như mnv3_distill_arciris_proj.yaml nhưng student = MobileNetV3 train lại (runs/embed/mnv3_os32_grid_ch16_d512_s43_head, có lưu head),
+# model + head ArcFace cùng epoch tốt nhất (best.pth + best_head.pth): head là W đã học, không dựng lại bằng tâm lớp;
+# vẫn bám teacher qua lớp chiếu (khởi tạo Procrustes).
+embedder:
+  backbone: mobilenetv3_large_100
+  output_stride: 32
+  pool: grid
+  cell_channels: 16
+  embed_dim: 512
+  augment:
+    circular_shift: 8
+  train:
+    init_from: runs/embed/mnv3_os32_grid_ch16_d512_s43_head/best.pth
+    epochs: 20
+    lr: 5.0e-5
+    warmup_epochs: 1
+    head_init: init_from
+    distill:
+      teacher: models/arciris_ft
+      weight: 10.0
+      projector: true

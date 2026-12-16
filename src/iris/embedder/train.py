@@ -1,5 +1,5 @@
 """Train embedder trên Thousand train. AdamW, LR head ArcFace = lr × head_lr_mult, warmup rồi cosine theo iteration,
-AMP (ArcFace luôn fp32). best.pth = EER nhỏ nhất trên val; last.pth để train tiếp.
+AMP (ArcFace luôn fp32). best.pth = EER nhỏ nhất trên val (best_head.pth: head ArcFace cùng epoch); last.pth để train tiếp.
 Distill (train.distill.teacher = thư mục run teacher): loss = ArcFace + weight · (1 − cos(embedding student, embedding teacher)),
 teacher đóng băng, chạy trên đúng ảnh đã augment của student (cùng kiểu input cố định) → hai embedding cùng số chiều.
 train.distill.projector = true: phần bám teacher đi qua một Linear chiếu student → không gian teacher (chỉ dùng lúc train,
@@ -110,6 +110,7 @@ def fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, 
             if m["eer"] < best:
                 best, best_ep = m["eer"], ep
                 torch.save(model.state_dict(), run_dir / "best.pth")
+                torch.save(head.state_dict(), run_dir / "best_head.pth")     # head cùng epoch → distill / train tiếp dùng W đã học
                 msg += "  *"
         log.append(row)
         pd.DataFrame(log).to_csv(run_dir / "log.csv", index=False)
@@ -125,10 +126,21 @@ def train(cfg, run_dir, device, resume=None, resume_lr=None):
     ec, tc = cfg["embedder"], cfg["embedder"]["train"]
     stems, labels, n_classes = train_items(cfg)
     model = build_model(ec, pretrained=ec["pretrained"] and resume is None).to(device)
+    init = None
     if tc.get("init_from") and resume is None:                  # khởi tạo từ một run đã train (cùng kiến trúc), vd student distill
-        model.load_state_dict(torch.load(resolve(tc["init_from"]), map_location=device, weights_only=True))
-        print(f"khởi tạo từ {tc['init_from']}", flush=True)
+        init = torch.load(resolve(tc["init_from"]), map_location=device, weights_only=True)
+        if "model" in init:                                     # last.pth: {"model", "head", ...} → model + head cùng epoch
+            model.load_state_dict(init["model"])
+            print(f"khởi tạo từ {tc['init_from']} (epoch {init['epoch']})", flush=True)
+        else:                                                   # best.pth: chỉ state_dict của model
+            model.load_state_dict(init)
+            print(f"khởi tạo từ {tc['init_from']}", flush=True)
     head = Arcface(n_classes, ec["embed_dim"], ec["arcface"]["scale"], ec["arcface"]["margin"]).to(device)
+    if tc["head_init"] == "init_from" and resume is None:       # head ArcFace đã học, cùng epoch với model của init_from
+        src = resolve(tc["init_from"])
+        head.load_state_dict(init["head"] if "head" in init
+                             else torch.load(src.with_name(src.stem + "_head.pth"), map_location=device, weights_only=True))
+        print("head ArcFace nạp từ checkpoint (không dựng lại)", flush=True)
     teacher = load_teacher(tc["distill"], device) if tc.get("distill", {}).get("teacher") else None
     if tc["head_init"] in ("class_mean", "teacher_class_mean") and resume is None:
         src = teacher if tc["head_init"] == "teacher_class_mean" else model   # teacher: tâm lớp trong không gian teacher
