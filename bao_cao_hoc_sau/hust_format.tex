@@ -1,0 +1,114 @@
+% ============================================================================
+% Định dạng báo cáo theo mẫu "Nhóm 10 - Báo cáo" (HUST, SoICT)
+%   - article 12pt, lề 1 inch, giãn dòng 1.5 (onehalfspacing)
+%   - Mục cấp 1: I, II, III ... ; cấp 2: 1, 2, 3 ... ; cấp 3: a, b, c ...
+%   - Gạch đầu dòng "-" ; chú thích "Hình 1: ...", "Bảng 1: ..." đặt DƯỚI hình/bảng,
+%     đánh số liên tục toàn báo cáo
+%   - Không header; số trang ở giữa chân trang, bắt đầu từ trang Mục lục
+% Dùng: \input{hust_format} ngay sau \documentclass[12pt,a4paper]{article}
+% Bản tiếng Anh: đặt \def\hustenglish{} TRƯỚC \input{hust_format}
+% ============================================================================
+\usepackage[T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\ifdefined\hustenglish
+  \usepackage[english]{babel}
+\else
+  \usepackage[vietnamese]{babel}
+\fi
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage{setspace}
+\onehalfspacing
+\usepackage{indentfirst}   % thụt đầu dòng cả đoạn đầu tiên sau tiêu đề (như mẫu)
+
+% ---- Đánh số mục: I. / 1. / a. ----------------------------------------------
+\setcounter{secnumdepth}{3}
+\setcounter{tocdepth}{3}
+\renewcommand{\thesection}{\Roman{section}}
+\renewcommand{\thesubsection}{\arabic{subsection}}
+\renewcommand{\thesubsubsection}{\alph{subsubsection}}
+\makeatletter
+\renewcommand{\p@subsection}{\thesection.}        % tham chiếu mục con: "V.1"
+\renewcommand{\p@subsubsection}{\thesection.\thesubsection.}
+\renewcommand{\@seccntformat}[1]{\csname the#1\endcsname.\ }
+\makeatother
+\usepackage{titlesec}
+\titleformat{\section}{\normalfont\Large\bfseries}{\thesection.}{0.4em}{}
+\titleformat{\subsection}{\normalfont\large\bfseries}{\thesubsection.}{0.4em}{}
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection.}{0.4em}{}
+\titlespacing*{\section}{0pt}{3.0ex plus 1ex minus .2ex}{1.8ex plus .2ex}
+\titlespacing*{\subsection}{0pt}{2.6ex plus 1ex minus .2ex}{1.2ex plus .2ex}
+\titlespacing*{\subsubsection}{0pt}{2.2ex plus 1ex minus .2ex}{1.0ex plus .2ex}
+
+% ---- Mục lục ------------------------------------------------------------------
+\usepackage{tocloft}
+\renewcommand{\cfttoctitlefont}{\Large\bfseries}
+\setlength{\cftbeforetoctitleskip}{0pt}
+\setlength{\cftaftertoctitleskip}{1.2em}
+\setlength{\cftsecindent}{0pt}        \setlength{\cftsecnumwidth}{2.6em}
+\setlength{\cftsubsecindent}{1.6em}   \setlength{\cftsubsecnumwidth}{3.6em}
+\setlength{\cftsubsubsecindent}{3.2em}\setlength{\cftsubsubsecnumwidth}{2.0em}
+\renewcommand{\cftsecfont}{\bfseries}
+\renewcommand{\cftsecpagefont}{\bfseries}
+\setlength{\cftbeforesecskip}{0.9em}
+
+% ---- Danh sách gạch đầu dòng "-" ---------------------------------------------
+\usepackage{enumitem}
+\setlist[itemize]{label=-,leftmargin=2.4em,itemsep=3pt,topsep=5pt}
+\setlist[itemize,2]{label=-,leftmargin=1.8em}
+\setlist[enumerate]{leftmargin=2.4em,itemsep=3pt,topsep=5pt}
+
+% ---- Hình, bảng, chú thích ----------------------------------------------------
+\usepackage{graphicx}
+\usepackage{float}
+\floatstyle{plain}\restylefloat{table}      % chú thích bảng luôn nằm dưới bảng
+\usepackage[labelsep=colon,font=normalsize,labelfont=normalfont,skip=8pt]{caption}
+
+% ---- Chân trang: chỉ số trang ở giữa -----------------------------------------
+\pagestyle{plain}
+
+% ---- Trang bìa ----------------------------------------------------------------
+% \hustcover{<dòng môn học>}{<đề tài>}{<giảng viên>}{<sinh viên>}{<học kỳ>}{<mã lớp>}
+% <sinh viên>: các dòng ngăn bởi  \\[6pt] &   (vd: A -- 2023xxxx \\[6pt] & B -- 2023yyyy)
+\ifdefined\hustenglish
+  \newcommand{\hustUni}{HANOI UNIVERSITY OF SCIENCE AND TECHNOLOGY}
+  \newcommand{\hustSchool}{SCHOOL OF INFORMATION AND COMMUNICATION TECHNOLOGY}
+  \newcommand{\hustReport}{COURSE PROJECT REPORT}
+  \newcommand{\hustTopic}{Topic}
+  \newcommand{\hustInstructor}{Instructor}
+  \newcommand{\hustStudents}{Students}
+  \newcommand{\hustSemester}{Semester}
+  \newcommand{\hustClass}{Class code}
+\else
+  \newcommand{\hustUni}{ĐẠI HỌC BÁCH KHOA HÀ NỘI}
+  \newcommand{\hustSchool}{TRƯỜNG CÔNG NGHỆ THÔNG TIN VÀ TRUYỀN THÔNG}
+  \newcommand{\hustReport}{BÁO CÁO KẾT QUẢ ĐỒ ÁN MÔN HỌC}
+  \newcommand{\hustTopic}{Đề tài}
+  \newcommand{\hustInstructor}{Giảng viên hướng dẫn}
+  \newcommand{\hustStudents}{Sinh viên thực hiện}
+  \newcommand{\hustSemester}{Học kỳ}
+  \newcommand{\hustClass}{Mã lớp}
+\fi
+\newcommand{\hustcover}[6]{%
+\begin{titlepage}
+\centering\bfseries
+\vspace*{-1.0cm}
+{\large \hustUni\\[6pt]
+\hustSchool\par}
+\vspace{1.2cm}
+\includegraphics[height=4.4cm]{logo_hust.png}\par
+\vspace{1.8cm}
+{\LARGE \hustReport\par}
+\vspace{4pt}
+{\Large #1\par}
+\vspace{1.0cm}
+{\large \hustTopic: #2\par}
+\vspace{1.0cm}
+{\large\raggedright
+\begin{tabular}{@{}l@{\hspace{0.8em}}l@{}}
+\hustInstructor: & #3\\[6pt]
+\hustStudents:  & #4\\[6pt]
+\hustSemester: & #5\\[6pt]
+\hustClass: & #6
+\end{tabular}\par}
+\vspace*{\fill}
+\end{titlepage}}
