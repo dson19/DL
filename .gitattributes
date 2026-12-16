@@ -1,0 +1,3 @@
+# script shell phải giữ LF, kể cả khi clone trên Windows (core.autocrlf) — CRLF làm bash lỗi "\r"
+*.sh text eol=lf
+Dockerfile text eol=lf
