@@ -166,8 +166,9 @@ def gate():
     return gr.Column(visible=bool(SYS.ids))
 
 
-def build(n, n_iv, live, progress=gr.Progress()):
-    build_demo_gallery(SYS, int(n), n_interval=int(n_iv), progress=lambda f, m="": progress(f, desc=m), use_cache=not live)
+def build(n, n_iv, progress=gr.Progress()):
+    # ảnh gallery lấy dải normalized có sẵn trong processed/ nếu có (chưa chạy normalize_all thì tự chạy cả pipeline)
+    build_demo_gallery(SYS, int(n), n_interval=int(n_iv), progress=lambda f, m="": progress(f, desc=m), use_cache=True)
     return "Đã dựng gallery.", table(), summary(), gate()
 
 
@@ -212,8 +213,6 @@ def ui():
         with gr.Row():
             n = gr.Slider(5, 100, 30, step=1, label="Số người Thousand test đăng ký (2 mắt × 5 ảnh)")
             n_iv = gr.Slider(0, 50, 0, step=1, label="Số người Interval đăng ký (2 ảnh / mắt)", visible=False)   # repo DL không dùng Interval
-        live = gr.Checkbox(label="Chạy lại toàn bộ pipeline cho ảnh gallery (chậm)", value=False,
-                           info="Mặc định lấy dải normalized đã có trong processed/ (khớp từng bit với chạy lại); ảnh tải lên và ảnh thử luôn chạy trực tiếp")
         with gr.Row():
             bb = gr.Button("Dựng gallery demo", variant="primary")
             cb = gr.Button("Xoá gallery")
@@ -279,7 +278,7 @@ def ui():
                 o_dec = gr.HTML()
         outs = [a1, o_in, o_clahe, a2, o_seg, o_map, a3, o_fit, o_fit_md, a4, o_qc, o_qc_md, a5, o_grid, o_s512, o_n512, o_s256, o_n256,
                 a6, o_code, o_cells, o_feat, a7, o_match, o_plot, o_expl, a8, o_dec]
-        bb.click(build, [n, n_iv, live], [bmsg, ids, info, main])
+        bb.click(build, [n, n_iv], [bmsg, ids, info, main])
         cb.click(clear, None, [bmsg, ids, info, main])
         eb.click(enroll, [name, files], [bmsg, ids, info])
         rb.click(pick_random, [scope, ds], [img, probe_path, truth_md, stem_dd])
