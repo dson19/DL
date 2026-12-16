@@ -353,22 +353,18 @@ SERIES = ("#257de0", "#f47230", "#00b894")                    # xanh / cam / ng�
 SEG_RUNS = (("UNet++ MobileNetV2", "UnetPlusPlus_mobilenet_v2_e30"), ("UNet++ ResNet34", "UnetPlusPlus_resnet34_e30"),
             ("U-Net MobileNetV2", "Unet_mobilenet_v2_e30"))
 EMB_RUNS = (("MobileNetV3", MNV3), ("ResNet34", "embed_fixed/r34_os32_grid_ch16_d512"),
-            ("MobileNetV3 distill", DISTILL, "init"))               # đường dẫn trong runs/; run chưa có thì bỏ qua
-                                                                    # "init": vẽ nối tiếp checkpoint MNV3 mà nó khởi tạo từ đó
+            ("MobileNetV3 distill", DISTILL))                       # đường dẫn trong runs/; run chưa có thì bỏ qua
 
 
 def _curves(axes, runs, root, cols, best_col, best_fn):
     """Mỗi run 1 màu, mỗi cột log.csv 1 ô; chấm tròn = epoch được giữ (best)."""
-    for (name, run, *opt), col in zip(runs, SERIES):
+    for (name, run), col in zip(runs, SERIES):
         if not (resolve(root) / run / "log.csv").exists():
             continue
         log = pd.read_csv(resolve(root) / run / "log.csv")
         if "kd" in log:                                              # distill: loss = ArcFace + w·(1 − cos) → chỉ vẽ phần ArcFace
             w = yaml.safe_load(open(resolve(root) / run / "config.yaml"))["embedder"]["train"]["distill"]["weight"]
             log["loss"] = log["loss"] - w * log["kd"]
-        if opt and opt[0] == "init":                                 # epoch nối tiếp checkpoint được khởi tạo
-            base = pd.read_csv(resolve(root) / MNV3 / "log.csv")
-            log["epoch"] += int(base.loc[base["eer"].idxmin(), "epoch"])
         for ax, (c, scale, style) in zip(axes, cols):
             d = log[["epoch", c]].dropna()
             ax.plot(d["epoch"], d[c] * scale, color=col, lw=1.4, ls=style, label=name if style == "-" else None)
@@ -389,7 +385,7 @@ def training_curves():
     fig, axes = plt.subplots(1, 3, figsize=(9.5, 2.6))
     _curves(axes, SEG_RUNS, "runs/seg", [("train_loss", 1, "--"), ("val_loss", 1, "-"), ("iou_iris", 1, "-"), ("iou_pupil", 1, "-")][1:],
             {"iou_iris", "iou_pupil", "val_loss"}, lambda log: int(log.loc[log["score"].idxmax(), "epoch"]))
-    for (name, run, *_), col in zip(SEG_RUNS, SERIES):                   # train loss nét đứt trên ô loss
+    for (name, run), col in zip(SEG_RUNS, SERIES):                   # train loss nét đứt trên ô loss
         log = pd.read_csv(resolve("runs/seg") / run / "log.csv")
         axes[0].plot(log["epoch"], log["train_loss"], color=col, lw=1, ls="--", alpha=0.7)
     axes[0].set(title="Loss (solid: val, dashed: train)", yscale="log")

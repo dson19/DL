@@ -528,7 +528,7 @@ def test_viz_hinh_cung_co_khung():
     v = viz.code_view(code, np.ones_like(code))
     assert v.shape == (256, 512, 3) and set(np.unique(v)) == {0, 255}
     assert (viz.code_view(code, np.zeros_like(code)) == 110).all()                 # che hết → xám
-    assert viz.cells_view(img, noise, 32).shape == (128, 1024, 3)
+    assert viz.cells_view(img, 32).shape == (128, 1024, 3)
     d = [{"identity": f"P{i}", "fused": 5.0 - i} for i in range(5)]
     assert viz.match_plot(d, 3.0).shape == (320, 600, 3)
 

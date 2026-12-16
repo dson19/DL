@@ -1,13 +1,16 @@
 """Train embedder trên Thousand train. AdamW, LR head ArcFace = lr × head_lr_mult, warmup rồi cosine theo iteration,
 AMP (ArcFace luôn fp32). best.pth = EER nhỏ nhất trên val; last.pth để train tiếp.
 Distill (train.distill.teacher = thư mục run teacher): loss = ArcFace + weight · (1 − cos(embedding student, embedding teacher)),
-teacher đóng băng, chạy trên đúng ảnh đã augment của student (cùng kiểu input cố định) → hai embedding cùng số chiều."""
+teacher đóng băng, chạy trên đúng ảnh đã augment của student (cùng kiểu input cố định) → hai embedding cùng số chiều.
+train.distill.projector = true: phần bám teacher đi qua một Linear chiếu student → không gian teacher (chỉ dùng lúc train,
+khởi tạo bằng Procrustes trực giao giữa tâm lớp của student và của teacher), để student giữ không gian embedding của nó."""
 
 import math
 import time
 
 import pandas as pd
 import torch
+import torch.nn as nn
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from tqdm import tqdm
@@ -49,7 +52,18 @@ def load_teacher(dcfg, device):
     return teacher
 
 
-def train_one_epoch(model, head, loader, opt, sched, scaler, device, amp, teacher=None, kd_weight=0.0):
+def procrustes_projector(model, teacher, cfg, stems, labels, n_classes, device):
+    """Linear (không bias) chiếu student → teacher, khởi tạo bằng ma trận trực giao W = argmin ||S W − T|| (S, T: tâm lớp)."""
+    S = class_means(model, cfg, stems, labels, n_classes, device)
+    T = class_means(teacher, cfg, stems, labels, n_classes, device)
+    U, _, Vh = torch.linalg.svd(S.T @ T)
+    proj = nn.Linear(S.shape[1], T.shape[1], bias=False)
+    with torch.no_grad():
+        proj.weight.copy_((U @ Vh).T)                           # Linear tính x @ weight.T = x @ W
+    return proj.to(device)
+
+
+def train_one_epoch(model, head, loader, opt, sched, scaler, device, amp, teacher=None, kd_weight=0.0, proj=None):
     model.train()
     head.train()
     total_loss = total_kd = 0
@@ -62,7 +76,8 @@ def train_one_epoch(model, head, loader, opt, sched, scaler, device, amp, teache
         if teacher is not None:
             with torch.no_grad(), torch.autocast(torch.device(device).type, enabled=amp):
                 t = teacher(x)
-            kd = (1 - F.cosine_similarity(emb.float(), t.float(), dim=1)).mean()
+            e = proj(emb.float()) if proj is not None else emb.float()
+            kd = (1 - F.cosine_similarity(e, t.float(), dim=1)).mean()
             loss = loss + kd_weight * kd
             total_kd += kd.item()
         scaler.scale(loss).backward()
@@ -74,14 +89,14 @@ def train_one_epoch(model, head, loader, opt, sched, scaler, device, amp, teache
 
 
 def fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, start=0, best=float("inf"), best_ep=0, log=None,
-        teacher=None):
+        teacher=None, proj=None):
     tc = cfg["embedder"]["train"]
     kd_weight = tc.get("distill", {}).get("weight", 0.0)
     log = log or []
     for ep in range(start + 1, tc["epochs"] + 1):
         t0 = time.time()
         lr = opt.param_groups[0]["lr"]
-        loss, kd = train_one_epoch(model, head, loader, opt, sched, scaler, device, tc["amp"], teacher, kd_weight)
+        loss, kd = train_one_epoch(model, head, loader, opt, sched, scaler, device, tc["amp"], teacher, kd_weight, proj)
         row = {"epoch": ep, "lr": lr, "loss": loss, "train_time": time.time() - t0}
         msg = f"ep {ep:2d}/{tc['epochs']}  lr {lr:.2e}  loss {loss:.3f}"
         if teacher is not None:
@@ -99,7 +114,8 @@ def fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, 
         log.append(row)
         pd.DataFrame(log).to_csv(run_dir / "log.csv", index=False)
         torch.save({"model": model.state_dict(), "head": head.state_dict(), "opt": opt.state_dict(),
-                    "scaler": scaler.state_dict(), "epoch": ep, "best": best, "best_ep": best_ep}, run_dir / "last.pth")
+                    "scaler": scaler.state_dict(), "epoch": ep, "best": best, "best_ep": best_ep,
+                    "proj": proj.state_dict() if proj is not None else None}, run_dir / "last.pth")
         print(msg, flush=True)
     return best, best_ep
 
@@ -118,28 +134,37 @@ def train(cfg, run_dir, device, resume=None, resume_lr=None):
         src = teacher if tc["head_init"] == "teacher_class_mean" else model   # teacher: tâm lớp trong không gian teacher
         with torch.no_grad():
             head.W.copy_(class_means(src, cfg, stems, labels, n_classes, device).to(device))
-    opt = torch.optim.AdamW([{"params": model.parameters(), "lr": tc["lr"]},
-                             {"params": head.parameters(), "lr": tc["lr"] * tc["head_lr_mult"]}],
-                            weight_decay=tc["weight_decay"])
+    proj = None
+    if teacher is not None and tc["distill"].get("projector"):
+        proj = (procrustes_projector(model, teacher, cfg, stems, labels, n_classes, device) if resume is None
+                else nn.Linear(ec["embed_dim"], ec["embed_dim"], bias=False).to(device))   # resume: trọng số nạp từ last.pth
+    groups = [{"params": model.parameters(), "lr": tc["lr"]},
+              {"params": head.parameters(), "lr": tc["lr"] * tc["head_lr_mult"]}]
+    if proj is not None:                                         # projector học cùng lr với head
+        groups.append({"params": proj.parameters(), "lr": tc["lr"] * tc["head_lr_mult"]})
+    opt = torch.optim.AdamW(groups, weight_decay=tc["weight_decay"])
     scaler = torch.amp.GradScaler(enabled=tc["amp"])
     loader = make_loader(cfg, stems, labels)
     val_set = load_set(cfg, "val")
     if teacher is not None:
-        print(f"distill từ {tc['distill']['teacher']} (weight {tc['distill']['weight']})", flush=True)
+        print(f"distill từ {tc['distill']['teacher']} (weight {tc['distill']['weight']}"
+              + (", có projector" if proj is not None else "") + ")", flush=True)
     print(f"train {len(stems)} ảnh, {n_classes} lớp | val {len(val_set['stems'])} ảnh | {ec['backbone']} OS{ec['output_stride']}, "
           f"{ec['in_channels']} kênh", flush=True)
     if resume is None:
         sched = make_sched(opt, tc["epochs"] * len(loader), tc["warmup_epochs"] * len(loader))
-        return fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, teacher=teacher)
+        return fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, teacher=teacher, proj=proj)
     ck = torch.load(resume, map_location=device, weights_only=True)
     model.load_state_dict(ck["model"])
     head.load_state_dict(ck["head"])
+    if proj is not None:
+        proj.load_state_dict(ck["proj"])
     opt.load_state_dict(ck["opt"])
     scaler.load_state_dict(ck["scaler"])
     lr = resume_lr or tc["lr"] * 0.1
-    for g, x in zip(opt.param_groups, (lr, lr * tc["head_lr_mult"])):
+    for g, x in zip(opt.param_groups, (lr, lr * tc["head_lr_mult"], lr * tc["head_lr_mult"])):
         g["lr"] = g["initial_lr"] = x
     sched = make_sched(opt, (tc["epochs"] - ck["epoch"]) * len(loader), 0)
     log = pd.read_csv(run_dir / "log.csv").to_dict("records")
     return fit(cfg, model, head, loader, val_set, opt, sched, scaler, device, run_dir, ck["epoch"], ck["best"], ck["best_ep"], log,
-               teacher)
+               teacher, proj)

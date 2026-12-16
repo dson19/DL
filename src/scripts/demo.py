@@ -67,7 +67,7 @@ def md_ms(**kw):
 
 
 def run_pipeline(img, k, path):
-    """Chạy pipeline 1 ảnh và trả về hình + bảng của từng bước. Đầu ra: 26 thành phần của 7 bước + (accordion, HTML) của bước 8."""
+    """Chạy pipeline 1 ảnh và trả về hình + bảng của từng bước. Đầu ra: 25 thành phần của 7 bước + (accordion, HTML) của bước 8."""
     skip = lambda t: gr.Accordion(label=t)
     if img is None:
         raise gr.Error("Chưa có ảnh — tải lên, bấm ảnh mẫu, hoặc chọn ngẫu nhiên ở bước 2.")
@@ -102,7 +102,7 @@ def run_pipeline(img, k, path):
     # --- 5: normalize ---
     t = r.template
     a5 = skip(f"5. Normalization (rubber sheet) — {ms['normalize']:.1f} ms")
-    out += [a5, viz.grid_view(p), viz.strip(p.img512), viz.noise_view(p.noise512), viz.strip(p.img256, 2), viz.noise_view(p.noise256, 2)]
+    out += [a5, viz.grid_view(p), viz.strip(p.img512), viz.strip(p.img256, 2), viz.noise_view(p.noise256, 2)]
     # --- 6: đặc trưng ---
     cell = SYS.cfg["embedder"]["output_stride"]
     a6 = skip(f"6. Đặc trưng — embedder {ms.get('encode_embedder', 0):.1f} ms"
@@ -115,7 +115,7 @@ def run_pipeline(img, k, path):
                   if arc else f"Ảnh dưới: dải 64×512 chia ô {cell}×{cell} của feature map "
                   "(2×16 ô, mỗi ô → 16 kênh bằng Conv 1×1 → nối → Linear + BN)."))
     out += [a6, viz.code_view(t.code, t.mask) if SYS.fusion else None,
-            None if arc else viz.cells_view(p.img512, p.noise512, cell), feat_md]
+            None if arc else viz.cells_view(p.img512, cell), feat_md]
     # --- 7: so khớp ---
     c = r.calibration
     a7 = skip(f"7. So khớp 1:N và quyết định — {ms['match']:.1f} ms")
@@ -260,7 +260,6 @@ def ui():
             with gr.Accordion("5. Normalization (rubber sheet)", open=True) as a5:
                 o_grid = gr.Image(label="Lưới lấy mẫu trên mắt (pupil → iris, θ 0 → 2π)", interactive=False)
                 o_s512 = gr.Image(label="Dải 64×512 (embedder)", interactive=False)
-                o_n512 = gr.Image(label="Noise mask 64×512 (đen = bị che)", interactive=False)
                 o_s256 = gr.Image(label="Dải 64×256 (IrisCode)", interactive=False, visible=SYS.fusion)
                 o_n256 = gr.Image(label="Noise mask 64×256", interactive=False, visible=SYS.fusion)
             with gr.Accordion("6. Đặc trưng", open=True) as a6:
@@ -276,7 +275,7 @@ def ui():
                 o_expl = gr.Markdown()
             with gr.Accordion("8. Quyết định", open=True) as a8:
                 o_dec = gr.HTML()
-        outs = [a1, o_in, o_clahe, a2, o_seg, o_map, a3, o_fit, o_fit_md, a4, o_qc, o_qc_md, a5, o_grid, o_s512, o_n512, o_s256, o_n256,
+        outs = [a1, o_in, o_clahe, a2, o_seg, o_map, a3, o_fit, o_fit_md, a4, o_qc, o_qc_md, a5, o_grid, o_s512, o_s256, o_n256,
                 a6, o_code, o_cells, o_feat, a7, o_match, o_plot, o_expl, a8, o_dec]
         bb.click(build, [n, n_iv], [bmsg, ids, info, main])
         cb.click(clear, None, [bmsg, ids, info, main])

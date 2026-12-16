@@ -176,6 +176,7 @@ embedder:
     distill:                     # teacher: thư mục run (config.yaml + best.pth) — null = không distill
       teacher: null              # vd models/arciris_ft (configs/embed/mnv3_distill_arciris.yaml)
       weight: 0.0                # loss = ArcFace + weight · (1 − cos(student, teacher))
+      projector: false           # true: bám teacher qua Linear chiếu student → teacher (khởi tạo Procrustes), chỉ dùng lúc train
     head_init: random            # random (xavier) | class_mean: W = embedding trung bình từng lớp của model lúc đầu (fine-tune ArcIris)
                                  # | teacher_class_mean: như trên nhưng tính bằng teacher (distill; head ngẫu nhiên thì student không bám được teacher)
     amp: true                    # ArcFace luôn tính fp32

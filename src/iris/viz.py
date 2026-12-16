@@ -117,7 +117,7 @@ def code_view(code, mask, scale=2):
     return strip(np.where(m, planes, 110).astype(np.uint8), scale)
 
 
-def cells_view(img, noise, cell, scale=2):
+def cells_view(img, cell, scale=2):
     """Dải 64×512 chia thành các ô của feature map embedder (mỗi ô → 16 kênh bằng Conv 1×1)."""
     out = strip(img, scale).copy()
     h, w = img.shape
