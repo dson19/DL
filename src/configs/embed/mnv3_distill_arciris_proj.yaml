@@ -1,0 +1,21 @@
+# Như mnv3_distill_arciris_init.yaml nhưng:
+#  - head ArcFace khởi tạo bằng tâm lớp của chính student (MobileNetV3 đã train) thay vì của teacher → loss không nhảy lên lại;
+#  - bám teacher qua Linear chiếu student → teacher (khởi tạo Procrustes), để student giữ không gian embedding của nó.
+embedder:
+  backbone: mobilenetv3_large_100
+  output_stride: 32
+  pool: grid
+  cell_channels: 16
+  embed_dim: 512
+  augment:
+    circular_shift: 8
+  train:
+    init_from: runs/embed_fixed/mnv3_os32_grid_ch16_d512/best.pth
+    epochs: 20
+    lr: 5.0e-5
+    warmup_epochs: 1
+    head_init: class_mean
+    distill:
+      teacher: models/arciris_ft
+      weight: 10.0
+      projector: true
