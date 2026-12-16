@@ -1,0 +1,853 @@
+% English edition. Run pdflatex report_dl_hust_en.tex from report/ until references settle.
+\documentclass[12pt,a4paper]{extreport}
+\usepackage[T1,T5]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage[left=3.3cm,right=2.3cm,top=3.0cm,bottom=2.7cm]{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs,tabularx,array}
+\usepackage{multirow}
+\usepackage{makecell}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{float}
+\usepackage{needspace}
+\usepackage[section]{placeins}
+\usepackage[font=small,labelfont=bf,skip=4pt]{caption}
+\usepackage{enumitem}
+\setlist{itemsep=2pt,topsep=4pt}
+\usepackage[protrusion=false]{microtype}
+\usepackage{fancyhdr}
+\usepackage[unicode,hidelinks]{hyperref}
+\usepackage{xurl}
+\graphicspath{{figures_en/}{figures/}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[R]{Deep Learning}
+\fancyfoot[C]{\thepage}
+\setlength{\headheight}{15pt}
+\fancypagestyle{plain}{\fancyhf{}\fancyhead[R]{Deep Learning}\fancyfoot[C]{\thepage}\renewcommand{\headrulewidth}{0.4pt}}
+\setlength{\emergencystretch}{2em}
+\renewcommand{\arraystretch}{1.16}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\setcounter{tocdepth}{1}
+\setcounter{secnumdepth}{2}
+\addto\captionsenglish{\renewcommand{\bibname}{References}}
+\widowpenalty=10000
+\clubpenalty=10000
+\raggedbottom
+
+\begin{document}
+\hypersetup{pageanchor=false}
+\begin{titlepage}
+\begin{center}
+    \vspace*{0.3cm}
+    {\large\bfseries HANOI UNIVERSITY OF SCIENCE AND TECHNOLOGY\par}
+    \vspace{0.15cm}
+    {\small\bfseries SCHOOL OF INFORMATION AND COMMUNICATION TECHNOLOGY\par}
+    \vspace{0.25cm}
+    \rule{0.55\textwidth}{0.4pt}\par
+    \vspace{0.55cm}
+    \IfFileExists{figures/logo_bk.jpg}{\includegraphics[height=4.5cm]{logo_bk.jpg}}{\vspace*{2cm}}\par
+    \vspace{0.55cm}
+    {\LARGE\bfseries PROJECT REPORT\par}
+    \vspace{0.2cm}
+    {\large Deep Learning\par}
+    \vspace{0.55cm}
+    {\Large\bfseries Open-Set Iris Recognition\\
+    on Near-Infrared Images\par}
+    \vspace{0.2cm}
+    \vspace{0.7cm}
+    {\renewcommand{\arraystretch}{1.2}
+    \begin{tabular}{@{}l l r@{}}
+        \textbf{Instructor} & \textcolor{red}{[Instructor name]} & \\
+        \textbf{Class code} & \textcolor{red}{[Class code]} & \\
+        \textbf{Team members} & \textbf{Name} & \textbf{Student ID} \\
+        & Đặng Hoàng Sơn (leader) & \textcolor{red}{[Student ID]} \\
+        & Bùi Doãn Khang & \textcolor{red}{[Student ID]} \\
+        & Lê Kế Đức & \textcolor{red}{[Student ID]} \\
+        & Nguyễn Hoàng Trung Kiên & \textcolor{red}{[Student ID]} \\
+        & Ngô Đức Huy & \textcolor{red}{[Student ID]} \\
+        & Nguyễn Đức Anh & \textcolor{red}{[Student ID]}
+    \end{tabular}\par}
+    \vfill
+    {\large\bfseries Hanoi, 2026\par}
+    \vspace*{0.3cm}
+\end{center}
+\end{titlepage}
+\hypersetup{pageanchor=true}
+
+\pagenumbering{roman}
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+An open-set iris recognition system must decide whether a near-infrared (NIR) eye image matches an enrolled eye or belongs to someone outside the gallery. We evaluate this decision on CASIA-Iris-Thousand using subject-disjoint training, validation and test sets. Our primary measure is the false negative identification rate (FNIR) at a false positive identification rate (FPIR) of 1\%.
+
+\paragraph{Pipeline.} We enhance contrast with CLAHE~\cite{clahe} and segment the background, iris and pupil with UNet++~\cite{unetpp} and a MobileNetV2 encoder~\cite{mobilenetv2}. With UFPR annotations~\cite{ufpr}, mean test IoU reaches 0.931 for the iris and 0.967 for the pupil. We fit two circles, check image quality and unwrap the iris into a $64\times512$ strip. A fine-tuned ArcIris network~\cite{arciris} maps each strip to a 512-dimensional embedding. Cosine similarity determines the best gallery match, and a threshold determines whether to accept it. We compare this system with IrisCode~\cite{daugman}, ImageNet-initialized networks and a distilled MobileNetV3.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.92\linewidth]{pipeline.pdf}
+\caption[Recognition pipeline on a validation image]{The recognition pipeline applied to a validation image from CASIA-Iris-Thousand. Panel 3 shows the iris in green and pupil in red. Red in panel 5 marks eyelids, lashes and reflections.}
+\label{fig:pipeline}
+\end{figure}
+
+\paragraph{Main results.} We report two distinct evaluations. A threshold derived from the test scores compares methods at a common FPIR. A threshold estimated from enrolled images evaluates the decision rule used in the demo.
+\begin{table}[H]
+\centering
+\caption{Test results on CASIA-Iris-Thousand with gallery calibration targeting 1\% FPIR (200 subjects). All metrics are percentages.}
+\small
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|}
+\hline
+Method & FNIR (\%) & Observed FPIR (\%) & EER (\%) & Rank-1 (\%) \\
+\hline
+IrisCode (baseline) & 5.39 & 1.61 & 1.09 & 97.55 \\
+\hline
+\textbf{Fine-tuned ArcIris (final system)} & \textbf{1.54} & 0.88 & \textbf{0.15} & \textbf{99.00} \\
+\hline
+\end{tabularx}
+\end{table}
+\begin{itemize}
+\item At 1\% FPIR on the test set, fine-tuned ArcIris achieved 1.37\% FNIR, compared with 5.77\% for IrisCode. Gallery calibration yielded 1.54\% FNIR at an observed FPIR of 0.88\% for ArcIris.
+\item Fine-tuning reduced validation FNIR from 2.51\% to 1.09\% for ArcIris. At output stride 16 with 256-dimensional embeddings, projecting channels and flattening the spatial grid instead of global average pooling reduced FNIR by 50.3\% for MobileNetV3 and 37.2\% for ResNet34.
+\item After distillation, MobileNetV3 improved across all three seeds. Mean test FNIR at 1\% FPIR fell from 6.72\% to 4.80\% with 3.3 million inference parameters.
+\item With all subjects enrolled, 18 of 2,000 test probes failed quality control and 13 more were rejected after feature extraction. In the open-set experiment, gallery calibration produced 88 false accepts in 10,000 unknown probe presentations across ten splits.
+\end{itemize}
+\begingroup
+\small
+\tableofcontents
+\listoffigures
+\listoftables
+\endgroup
+\clearpage
+\pagenumbering{arabic}
+
+\chapter{Introduction}
+\section{Motivation and problem statement}
+Access control systems must recognize registered users and reject visitors. Always returning the closest match admits visitors, while a high threshold can reject users whose irises are partly obscured. We study how to identify the correct eye from one NIR image while limiting false accepts.
+
+\section{Research objectives}
+We investigate three questions on CASIA-Iris-Thousand.
+\begin{enumerate}
+\item How does spatial aggregation affect recognition after geometric normalization?
+\item How do ImageNet models, ArcIris and IrisCode compare at a fixed FPIR?
+\item Can gallery calibration meet the target FPIR without local unknown probes?
+\end{enumerate}
+
+\section{Background and related work}
+Daugman's IrisCode~\cite{daugman} encodes local phase in an unwrapped iris. A neural embedding model learns a vector representation that supports comparisons between eyes absent from training. ArcFace~\cite{arcface} separates classes by imposing an angular margin, and ArcIris~\cite{arciris} applies this principle to irises. Transfer learning starts from weights learned on a source dataset. Fine-tuning then adapts them to the image characteristics and normalization procedure of the target task.
+
+\section{Contributions}
+We integrated segmentation, geometric fitting, quality control and matching into one pipeline. Under a shared subject-level protocol, we compared handcrafted and learned representations, studied how to retain texture location and transferred features from ArcIris to MobileNetV3. We also evaluated threshold transfer and gallery calibration and separated failures before embedding from matching errors.
+
+\chapter{Data and evaluation protocol}
+\section{Datasets}
+\begin{table}[H]
+\centering
+\caption{Datasets and their roles}
+\begin{tabularx}{\linewidth}{|l|L|L|}
+\hline
+Dataset & Use & Size \\
+\hline
+CASIA-Iris-Thousand & train / val / test & 1000 subjects, 20\,000 images $640\times480$ \\
+\hline
+UFPR annotations & Segmentation labels & 1,000 images from CASIA-Iris-Thousand (50 subjects) \\
+\hline
+\end{tabularx}
+\end{table}
+CASIA-Iris-Thousand~\cite{casia} contains ten NIR images of each eye of 1,000 people acquired with the same camera. We downloaded the Kaggle redistribution of CASIA-IrisV4 Thousand using \emph{kagglehub}. UFPR provides manual iris masks for 1,000 of these images from 50 subjects~\cite{ufpr}.
+
+\section{Subject-disjoint partitions}
+We assigned each person to exactly one partition using seed 42. Both eyes and every image of a subject stay together.
+\begin{table}[H]
+\centering
+\caption{Subject-level split before quality control (seed 42)}
+\small
+\begin{tabularx}{\linewidth}{|l|L|c|c|c|c|}
+\hline
+Split & Dataset & Subjects & Eyes & Images & Unknowns per split \\
+\hline
+Train & Thousand & 700 & 1400 & 14\,000 & -- \\
+\hline
+Val & Thousand & 100 & 200 & 2\,000 & 25 \\
+\hline
+Test & Thousand & 200 & 400 & 4\,000 & 50 \\
+\hline
+\end{tabularx}
+\end{table}
+We applied this assignment to the annotated images instead of the original image-level UFPR split. Segmentation training, validation and testing therefore comprise 36, 4 and 10 subjects, or 720, 80 and 200 images. Using 200 people for recognition testing provides more unknown probes at low FPIR than a 100-person test set would. CLAHE uses a clip limit of 2 and an $8\times8$ tile grid. It runs on demand in about 1\,ms per image.
+
+\section{Evaluation protocol}
+\begin{itemize}
+\item \textbf{Identity.} The application identifies people. Evaluation applies a stricter criterion by treating the two eyes as distinct identities. A correct result must match both the person and the eye.
+\item \textbf{Gallery and probes.} For each enrolled eye, the first five images in path order form the gallery. The remaining five are probes. The highest score over the available gallery images represents that eye.
+\item \textbf{Unknown subjects.} In each draw, we randomly hold out 50 of 200 test subjects or 25 of 100 validation subjects. All 20 images of each held-out person become probes, including the first five per eye. Test draws contain 1,000 unknown probes, 1,500 enrolled probes and 300 enrolled eyes. Validation draws contain 500, 750 and 150, respectively. We repeat the draw ten times with seed 42, keep the model fixed and report the mean and standard deviation. The draws reuse subjects.
+\item \textbf{Quality control (QC).} We discard failed gallery images. An eye fails to enroll if all five of its gallery images fail. Failed probes remain in the denominator and are rejected. This counts as an error for an enrolled probe and a correct rejection for an unknown probe.
+\item \textbf{Checkpoint selection.} We select the checkpoint with the lowest equal error rate (EER) on the validation set. Table~\ref{tab:masking} reports the separate masking experiment on both validation and test data.
+\end{itemize}
+
+\section{Evaluation metrics}
+We use verification terminology from ISO/IEC 19795-1~\cite{iso19795} and report identification error rates in the form used in NIST's IREX evaluations~\cite{irex}.
+\begin{table}[H]\centering\small
+\caption{Interpretation of the evaluation measures}
+\begin{tabularx}{\linewidth}{|l|L|}\hline
+Measure & Interpretation \\\hline
+FAR / FRR & Fraction of different-person pairs accepted / same-eye pairs rejected. \\\hline
+EER & Error rate near the intersection of FAR and FRR. \\\hline
+FRR at FAR $10^{-3},10^{-4}$ & Same-eye rejection rates targeting 0.1\% and 0.01\% false accepts on valid pairs. \\\hline
+Rank-1 / Rank-5 & Fraction of closed-set probes with the true eye in the first one or five places, without thresholding. \\\hline
+FPIR & Fraction of unknown probes accepted as an enrolled eye. \\\hline
+FNIR & Fraction of enrolled probes rejected or assigned to the wrong eye. \\\hline
+FNIR at 1\% FPIR & Primary comparison at a common false positive identification rate. Lower is better. \\\hline
+FTE & Fraction of eyes with no usable enrollment image. \\\hline
+\end{tabularx}\end{table}
+
+\paragraph{One-to-one verification.} We compare every image with every gallery image, excluding self-comparisons and pairs in which either image failed QC. Let $G$ index same-eye pairs and $I$ index different-person pairs. The two eyes of one person do not form an impostor pair. For score $s_i$ and threshold $t$,
+\[
+ \mathrm{FAR}(t)=\frac{\#\{i\in I:s_i\ge t\}}{|I|},\qquad
+ \mathrm{FRR}(t)=\frac{\#\{i\in G:s_i<t\}}{|G|}.
+\]
+We form a grid of 4,000 evenly spaced quantile levels of the pooled scores and remove duplicate thresholds. The first threshold $t_e$ minimizing $|\mathrm{FAR}-\mathrm{FRR}|$ gives the estimate
+$\mathrm{EER}=[\mathrm{FAR}(t_e)+\mathrm{FRR}(t_e)]/2$. For target FAR $a$, we use the $(1-a)$ quantile of impostor scores. Ties at the threshold are accepted, so the empirical FAR can differ from the target.
+
+\paragraph{One-to-many open-set identification.} Let $U$ and $E$ denote unknown and enrolled probes. For probe $i$, $m_i$ is the top gallery score and $\hat y_i$ the predicted eye. Ties select the first eye ID in lexicographic order. Set $m_i=-\infty$ on QC failure. With true eye $y_i$,
+\[
+ \mathrm{FPIR}(t)=\frac{\#\{i\in U:m_i\ge t\}}{|U|},\qquad
+ \mathrm{FNIR}(t)=1-\frac{\#\{i\in E:m_i\ge t,\ \hat y_i=y_i\}}{|E|}.
+\]
+A rejection or a wrong identification contributes exactly one FNIR error. Probes of eyes that failed enrollment remain in $E$ and cannot be correctly identified. On test, 1\% FPIR corresponds to ten false accepts among 1,000 unknown probes per draw.
+
+\paragraph{Enrollment and ranking.} If $M'$ of $M$ eyes retain at least one valid gallery image, $\mathrm{FTE}=1-M'/M$. For closed-set ranking, all subjects participate in enrollment. With eye scores $s_{ic}$, the rank of the correct eye is $r_i=1+\#\{c:s_{ic}>s_{iy_i}\}$. Tied scores share a rank. A failed probe or missing true eye receives infinite rank. Across all closed-set probes $D$, $\mathrm{Rank}@k=\#\{i\in D:r_i\le k\}/|D|$.
+
+\paragraph{Primary endpoint.} Rank-1 and EER do not directly measure unknown rejection in a gallery search. We compare FNIR at a common 1\% FPIR and report both observed rates when transferring a threshold or estimating it from the gallery.
+
+\chapter{Segmentation}
+Segmentation assigns each pixel to background, iris or pupil. Boundary errors can displace the fitted circles and change the texture sampled for recognition.
+
+\section{Constructing three-class labels}
+The UFPR annotations mark the iris, treating lids and lashes as background. We retained the iris label and added pupil masks.
+\begin{table}[H]\centering
+\caption{Sources of pupil labels}
+\begin{tabularx}{\linewidth}{|l|L|r|}\hline
+Source & Procedure & Images \\\hline
+Enclosed region & Select the largest hole of at least 500 pixels inside a closed iris ring. & 737 \\\hline
+Manual correction & When the eyelid interrupts the ring, generate a candidate mask, inspect it and correct it manually. & 263 \\\hline
+\end{tabularx}\end{table}
+The area cutoff excludes small gaps and highlights. We inspected all 1,000 masks before training.
+
+\section{Model and training}
+We built the networks in \emph{segmentation models pytorch} (smp)~\cite{smp} and fine-tuned the ImageNet-initialized encoder and the decoder. A single grayscale input channel produces three output logits per pixel.
+
+\paragraph{Adapting RGB weights.} The original convolution has weights $W\in\mathbb R^{C_{\rm out}\times3\times k\times k}$. For grayscale input $x$, smp sums the three channel kernels,
+\[
+ W'=W_R+W_G+W_B,\qquad W'*x=W_R*x+W_G*x+W_B*x.
+\]
+This gives the same convolution as copying $x$ into three channels. We normalize input intensities to $[-1,1]$ using $(x/255-0.5)/0.5$.
+
+\paragraph{Cross-entropy and Dice losses.} For $N$ pixels in a batch, let $p_{ic}$ be the softmax probability of class $c$ at pixel $i$, $y_{ic}$ the one-hot target and $Y_c=\sum_i y_{ic}$. We use
+        \[
+         \mathcal L_\mathrm{CE}=-\frac{1}{N}\sum_{i,c}y_{ic}\log p_{ic},\qquad
+         \mathcal L_\mathrm{Dice}=\frac{1}{3}\sum_{c:Y_c>0}
+           \left(1-\frac{2\sum_i p_{ic}y_{ic}}{\sum_i p_{ic}+Y_c}\right).
+        \]
+Cross-entropy penalizes errors pixel by pixel. Dice measures class overlap across the batch and gives the small pupil region the same class weight as the background. An absent class contributes zero in smp. The combined objective is $\mathcal L_\mathrm{CE}+\mathcal L_\mathrm{Dice}$.
+
+\paragraph{Optimization.} We trained for 30 epochs without early stopping, using AdamW~\cite{adamw}, a learning rate of $3\cdot10^{-4}$, weight decay $10^{-4}$, cosine scheduling, batches of eight and FP16 mixed precision with gradient scaling. Training augmentation included translations up to 5\%, isotropic scaling by 0.9--1.1, rotations up to $10^\circ$, brightness, contrast and gamma changes, and mild blur. Isotropic scaling preserves pupil shape.
+
+We selected the checkpoint maximizing the validation score
+        \[ \text{score} = \text{IoU}_\text{iris} - \max(0,\,0.96 - \text{IoU}_\text{pupil}). \]
+Iris overlap matters directly for texture sampling. A pupil IoU below 0.96 incurs a penalty equal to the shortfall. Above that level, only iris IoU affects selection.
+
+\section{Results}
+Each model used the same labels, seed and 30-epoch budget. We computed intersection over union (IoU) for each image and averaged over 200 test images from ten people.
+\begin{table}[H]
+\centering
+\caption{Mean per-image segmentation IoU on the CASIA-Iris-Thousand test subset}
+\begin{tabularx}{\linewidth}{|L|c|c|}
+\hline
+Model & Mean IoU iris & Mean IoU pupil \\
+\hline
+\textbf{UNet++ MobileNetV2 (selected)} & 0.931 & 0.967 \\
+\hline
+UNet++ ResNet34 & 0.932 & 0.968 \\
+\hline
+U-Net MobileNetV2 & 0.928 & 0.966 \\
+\hline
+\end{tabularx}
+\end{table}
+\paragraph{Backbone.} With UNet++~\cite{unetpp}, the encoders differed by 0.001 on both measures. We chose MobileNetV2 for its smaller size (6.8 versus 26.1 million parameters) and more than twofold GPU speed advantage, relevant to a prospective Jetson deployment.
+
+\paragraph{Decoder.} With MobileNetV2, UNet++ exceeded U-Net by 0.003 mean iris IoU. The lowest observed pupil IoU was 0.892 for UNet++ and 0.829 for U-Net. Because circle fitting relies on the pupil center, we accepted 3.8\,ms of additional processing per image. Each minimum describes a single image.
+
+\paragraph{Difficult images.} Inspection of test images with iris IoU below 0.9 showed differences around the upper lid, lashes and reflections, and outer boundary shifts of 1--2 pixels. Independent annotations would help separate prediction errors from annotation variability.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.9\linewidth]{seg_demo.pdf}
+\caption[Segmentation examples on the CASIA-Iris-Thousand test set]{Each pair shows the CLAHE image and prediction (green iris, red pupil). The left half shows the three highest iris IoUs and the right half the three lowest, selecting distinct subjects within each group.}
+\label{fig:seg_demo}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{train_seg.pdf}
+\caption[Segmentation training curves]{Training and validation loss on a log scale, validation iris IoU and validation pupil IoU. Dots mark the best validation score. Loss levels off around epoch 10 and IoU varies by about 0.01 after epoch 15. Four validation subjects provide limited evidence about overfitting.}
+\label{fig:train_seg}
+\end{figure}
+
+\chapter{Iris normalization}
+Normalization maps the iris annulus to a rectangular strip. The aim is to align corresponding texture as image scale, camera distance and pupil dilation vary. We first fit two circles, check their geometry and unwrap the region between them.
+
+\section{Fitting the pupil and iris circles}
+For each boundary, we estimate a center $(c_x,c_y)$ and radius $r$ from the three-class mask. We fit complete circles even when the eyelid hides part of the boundary and mark occluded pixels in the noise mask. The same fitting procedure applies to manual and predicted masks so that center and radius errors use a common geometric definition.
+
+\paragraph{Mask cleanup.} We retain only the largest eight-connected component of each foreground class to suppress isolated predictions.
+
+\paragraph{Pupil fitting.}
+\begin{enumerate}
+\item A pupil boundary pixel has a non-pupil neighbor in its $3\times3$ neighborhood. We keep only points adjacent to iris pixels to avoid unreliable contours against the lid or lashes. At least 20 points are required.
+\item The Kåsa fit~\cite{kasa} rewrites $(x-a)^2+(y-b)^2=r^2$ as $x^2+y^2=2ax+2by+c$, where $c=r^2-a^2-b^2$. We solve for $(a,b,c)$ by least squares and recover $r=\sqrt{c+a^2+b^2}$.
+\item The radial residual is $e_k=|\|\mathbf p_k-\mathbf c\|_2-r|$. Each of three iterations estimates the median over the current inliers and reconsiders every point. The retained points satisfy
+\[
+ e_k\le\max\{1\,\mathrm{px},\,3\cdot1.4826\cdot\operatorname{median}(e)\}.
+\]
+We refit on the final inliers. If the signed radial errors are approximately normal with zero mean, $1.4826\operatorname{median}(e)$ estimates their standard deviation. This step measures deviations from zero. The iris ray filter below measures deviations from the median distance.
+\item The outermost pupil pixel center lies roughly half a pixel inside the contour. We add 0.5\,px to the fitted radius.
+\end{enumerate}
+
+\paragraph{Iris fitting.} Eyelids and lashes often cover the upper and lower boundary. We estimate the outer circle from two lateral arcs.
+\begin{enumerate}
+\item From the pupil center, we cast 21 rays to the right ($-10^\circ$ to $10^\circ$) and 21 to the left ($170^\circ$ to $190^\circ$) at $1^\circ$ intervals. Along each ray we sample every 0.5\,px and place the boundary halfway between the last iris sample and the next sample. We discard rays with no iris samples or an outermost iris sample at the frame boundary.
+\item On each side separately, let $\rho$ be the distance from the pupil center, $b=\operatorname{median}(\rho)$ and $\operatorname{MAD}(\rho)=\operatorname{median}|\rho-b|$. Keep rays satisfying
+\[
+ |\rho-b|\le\max\{2\,\mathrm{px},\,3\cdot1.4826\cdot\operatorname{MAD}(\rho)\}.
+\]
+Each side must retain at least eight points.
+\item The componentwise medians of the two sets of coordinates give representative points $\mathbf L$ and $\mathbf R$. If these points lie on a circle, its center lies on their perpendicular bisector. Let $\mathbf M=(\mathbf L+\mathbf R)/2$ and let $\mathbf n$ be a unit normal to the chord. We project the pupil center onto this bisector,
+\[
+ \mathbf c_{\rm iris}=\mathbf M+
+ ((\mathbf c_{\rm p}-\mathbf M)\cdot\mathbf n)\mathbf n.
+\]
+\item The median distance from the retained points on both arcs to this estimated center gives the outer radius.
+\end{enumerate}
+Two endpoints determine the bisector but leave the center's position along it unresolved. The projection selects the point closest to the pupil center. This heuristic assumes that the centers are close along the bisector. A vertical offset or an occluded lateral arc can bias the estimate (Figure~\ref{fig:fit_demo}). Narrowing the angular range from $\pm10^\circ$ to $\pm5^\circ$ produced a median center shift of 0.13\,px. Wider ranges of $\pm15^\circ$ and $\pm20^\circ$ encountered more eyelid pixels and increased QC failures.
+
+\section{Quality control}
+We check point counts during fitting, then the pupil residual, radius ratio, center offset and spill. We check the usable area after unwrapping. A failed image cannot contribute a gallery template or an accepted probe.
+\begin{table}[H]
+\centering
+\caption{Quality criteria for fitting and normalization}
+\begin{tabularx}{\linewidth}{|L|l|}
+\hline
+Criterion & Threshold \\
+\hline
+Pupil boundary points & $\ge 20$ \\
+\hline
+Iris points per side & $\ge 8$ \\
+\hline
+Mean pupil residual & $\le 4$ px \\
+\hline
+Ratio $r_\text{pupil}/r_\text{iris}$ & $[0.15,\,0.75]$ \\
+\hline
+Offset $\lVert \mathbf{c}_\text{pupil}-\mathbf{c}_\text{iris}\rVert / r_\text{iris}$ & $\le 0.3$ \\
+\hline
+Fraction of iris pixels outside the fitted circle & $\le 0.2$ \\
+\hline
+Usable fraction of the normalized strip & $\ge 0.4$ \\
+\hline
+\end{tabularx}
+\end{table}
+Full containment requires
+\[
+ \|\mathbf c_{\rm pupil}-\mathbf c_{\rm iris}\|_2+r_{\rm pupil}<r_{\rm iris}.
+\]
+The two separate ratio limits sum to $0.30+0.75=1.05$, so they do not guarantee strict containment. None of the 19,782 images from CASIA-Iris-Thousand passing QC violated this condition.
+
+An eyelid can truncate the apparent iris contour even when the fitted circle is reasonable. We therefore use spill, the fraction of predicted iris pixels outside the circle, to detect circles that are too small. Visual inspection of rejected images motivated relaxing the spill cutoff from 0.1 to 0.2 and the offset limit from 0.2 to 0.3. Reducing the required usable fraction from 0.5 to 0.4 retained more narrow eyes with plausible circles.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.92\linewidth]{qc_demo.pdf}
+\caption[Examples of QC failures]{Each pair shows the contrast-enhanced image and segmentation mask. Green denotes iris and red denotes pupil. White and yellow circles mark the fitted pupil and iris where available. The red heading identifies the failed check.}
+\label{fig:qc_demo}
+\end{figure}
+
+\section{Rubber-sheet mapping}
+Daugman's rubber-sheet model~\cite{daugman} maps the annulus to an $H\times W$ strip. Column $j$ corresponds to $\theta_j=2\pi j/W$, with $j=0,\ldots,W-1$. Angle zero points right and angles increase clockwise because image coordinates increase downward. Row $i$ corresponds to $t_i=i/(H-1)$ for $i=0,\ldots,H-1$. At each angle we compute the two endpoints from their respective circle centers,
+        \[ \mathbf{P}(\theta) = \mathbf{c}_\text{p} + r_\text{p}(\cos\theta, \sin\theta), \qquad
+           \mathbf{I}(\theta) = \mathbf{c}_\text{iris} + r_\text{iris}(\cos\theta, \sin\theta). \]
+Linear interpolation between these points gives
+        \[ \mathbf{X}(t, \theta) = (1 - t)\,\mathbf{P}(\theta) + t\,\mathbf{I}(\theta). \]
+Separate centers accommodate an eccentric pupil. The pupil edge always occupies the first row and the outer iris edge the last, reducing radial variation due to dilation.
+
+\paragraph{Resampling and noise.} We bilinearly sample the original image before CLAHE and assign zero outside the frame. We sample the segmentation mask on the same grid by nearest neighbor. A location is noisy if it falls outside the iris class or image, or has intensity at least 240. IrisCode ignores noisy bits. The main embedding models receive the full strip (Section~\ref{sec:input}).
+
+The usable fraction is one minus the noisy fraction on the $64\times512$ strip. Values below 0.4 fail QC. The neural models use this resolution and IrisCode uses $64\times256$, with the same circles and half as many angular samples. Across Thousand, 218 of 20,000 images (1.09\%) failed QC, primarily due to spill or insufficient iris boundary points. Every test eye retained at least one gallery image, giving 0\% FTE. The median usable fraction was 0.72.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.94\linewidth]{fit_demo.pdf}
+\caption[Circle fits under varying occlusion]{Fitted pupil (red), iris (green), centers (crosses) and retained lateral samples (yellow) on the CASIA-Iris-Thousand test set. The left examples have little occlusion. Eyelids cover 41--44\% of the annulus in the right examples.}
+\label{fig:fit_demo}
+\end{figure}
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{normalize_demo.pdf}
+\caption[From fitted circles to normalized strips]{Each row pairs a fitted eye with its $64\times512$ strip. Angle runs horizontally and radial position runs from the pupil to the outer iris. Red regions mark noise.}
+\label{fig:normalize_demo}
+\end{figure}
+
+\chapter{IrisCode baseline}
+\label{sec:iriscode}
+We use a training-free implementation of Daugman's IrisCode~\cite{daugman}. An angular log-Gabor filter with wavelength 24 and $\sigma/f=0.5$ acts on the $64\times256$ strip. Two phase bits encode each position. Matching compares unmasked bits by Hamming distance (HD), testing shifts of up to ten columns in either direction (approximately $14^\circ$) to compensate for rotation.
+
+The number $n$ of comparable bits depends on the intersection of the two valid masks at the selected shift. We compute
+\[
+ s_{\rm IrisCode}=1-\left[0.5-(0.5-\mathrm{HD})\sqrt{n/n_{\rm ref}}\right],
+ \qquad n_{\rm ref}=20\,864.
+\]
+The reference count is the validation median. Comparisons supported by few bits shrink toward the chance level of 0.5. Table~\ref{tab:openset} compares this baseline with the embedding models.
+
+\chapter{Learning iris embeddings}
+We study two starting points for transfer learning. The first uses an ImageNet backbone and a spatial projection designed for normalized strips. The second uses ArcIris, pretrained for iris recognition. All main models produce 512-dimensional unit vectors for cosine matching.
+
+\section{Input representation}
+\label{sec:input}
+The main comparison uses a single-channel $64\times512$ strip from the original image before CLAHE. We scale intensities to $[-1,1]$ with $x'=(x/255-0.5)/0.5$. We retain eyelids, lashes and highlights so that the fine-tuned ArcIris teacher and MobileNetV3 student can process the same augmented image during distillation. This also preserves the teacher's fine-tuning input convention. IrisCode uses its own mask during matching.
+
+\paragraph{Noise masking experiment.} We separately trained MobileNetV3 without a teacher, with and without setting noisy positions to $x'=0$ during training and evaluation. For each seed we selected the lowest validation EER checkpoint and evaluated both variants on the same ten draws per partition.
+\begin{table}[H]
+\centering
+\small
+\caption{MobileNetV3 before distillation. FNIR (\%) at 1\% FPIR with thresholds estimated on each evaluation set. The last column reports the mean and sample standard deviation across seeds.}
+\label{tab:masking}
+\begin{tabular}{|l|l|c|c|c|c|}
+\hline
+Split & Noise region & Seed 42 & Seed 43 & Seed 44 & Mean $\pm$ SD \\
+\hline
+Val & Unmasked & 5.96 & 8.28 & 7.40 & $7.21\pm1.17$ \\
+Val & Masked & 5.81 & 5.61 & 7.19 & $6.20\pm0.86$ \\
+\hline
+Test & Unmasked & 6.50 & 6.39 & 7.26 & $6.72\pm0.47$ \\
+Test & Masked & 7.99 & 8.83 & 9.01 & $8.61\pm0.54$ \\
+\hline
+\end{tabular}
+\end{table}
+Masking lowered mean validation FNIR by 1.01 percentage points. The opposite trend was observed on the test set for all three seeds. The unmasked model averaged 6.72\% FNIR, 1.89 points below the masked model (8.61\%). We used unmasked inputs for distillation to keep the input consistent between the teacher and the student. These runs do not establish the effect of masking during distillation.
+
+\section{Shared training procedure}
+\label{sec:train}
+\paragraph{ArcFace loss.} After QC and the minimum usable fraction of 0.4, the original 1,400 training eyes yielded 13,826 images from 1,398 eyes. Each retained eye has its own weight vector in the ArcFace head~\cite{arcface}. We update the entire network and discard the classification head at inference.
+
+For a unit embedding $e$ and normalized class weight $w_j$, we clip $c_j=w_j^\top e$ to $[-1+10^{-7},1-10^{-7}]$ before computing $\theta_j=\arccos c_j$. For true class $y$, the logits and per-image loss are
+        \[
+        z_j=s\begin{cases}
+          c_j & j\ne y,\\
+          \cos(\theta_y+m) & j=y,\ \theta_y+m<\pi,\\
+          c_y-m\sin m & j=y,\ \theta_y+m\ge\pi,
+        \end{cases}
+        \qquad
+        \mathcal L_\mathrm{ArcFace}=-\log\frac{\exp z_y}{\sum_j\exp z_j}.
+        \]
+The angular margin $m=0.5$ radians requires closer alignment with the correct class direction to achieve the same probability. The last branch prevents the target cosine from rising beyond $\pi$. The scale $s=64$ increases the logit range before softmax. We average the loss over the batch.
+
+\paragraph{Augmentation and optimization.} Random circular shifts of up to eight columns ($5.6^\circ$) model head rotation. Vertical shifts and rescaling of up to 5\% simulate boundary errors. Synthetic eyelids and mild blur each have probability 0.3. We also vary brightness and contrast. We use AdamW with weight decay $5\cdot10^{-4}$, warmup followed by cosine decay, and mixed precision with the ArcFace loss evaluated in FP32.
+
+\paragraph{Checkpoint selection.} We retain the checkpoint with the lowest validation EER to assess how well the embedding distinguishes same-eye pairs from different-person pairs. A lower EER indicates better separation of these two groups of scores at the point where FAR and FRR are approximately equal. This evaluation uses the same pairs at every epoch, independent of the sampled unknown subjects. A tie retains the earlier checkpoint.
+
+FNIR at 1\% FPIR remains the primary system metric because the correct eye must rank first and meet the acceptance threshold. These criteria can select different epochs. For MobileNetV3 with seed 42, validation EER reached its minimum at epoch 28 (0.929\% EER, 5.96\% FNIR). FNIR reached its minimum at epoch 30 (5.87\% FNIR, 0.940\% EER). We evaluated epoch 28 on test.
+
+\section{ImageNet initialization}
+\subsection{Architecture}
+\begin{figure}[H]
+\centering
+\includegraphics[width=.83\linewidth]{architecture.pdf}
+\caption[MobileNetV3 embedding network]{The MobileNetV3 embedding network. The right column gives the tensor shape after each operation.}
+\label{fig:architecture}
+\end{figure}
+We use MobileNetV3-Large~\cite{mobilenetv3} or ResNet34~\cite{resnet} initialized from ImageNet. We average the first convolution's RGB weights, giving one third of the sum used for segmentation. The following batch normalization can reduce the effect of this scale difference during fine-tuning.
+
+\begin{enumerate}
+\item \textbf{Circular padding.} The first and last columns are neighbors on the iris. We copy 32 columns from each end to the opposite side, increasing the width from 512 to 576. Interior padding and strided subsampling prevent this input operation alone from guaranteeing circular shift equivariance.
+\item \textbf{Cropping.} At output stride 32 (OS32), padding contributes one feature column on either side. We remove these columns to recover a grid of $2\times16$ cells.
+\item \textbf{Channel projection and flattening.} A $1\times1$ convolution projects each cell from 960 channels for MobileNetV3 or 512 for ResNet34 to 16 channels. Flattening the ordered grid yields 512 values. A linear layer and batch normalization precede L2 normalization. The ordered grid lets the linear layer weight angular and radial locations separately. Global average pooling (GAP) would give the same output after any permutation of the cells.
+\end{enumerate}
+
+\subsection{Training}
+We trained for 30 epochs with batches of 128, an AdamW backbone learning rate of $10^{-4}$, a tenfold rate for the ArcFace head, three warmup epochs and cosine decay. We measured validation EER every two epochs.
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{train_embed.pdf}
+\caption[MobileNetV3 and ResNet34 training curves]{OS32 models with 16 projected channels, 512 dimensions and seed 42. From left to right, the panels show training loss, validation EER on a log scale and validation Rank-1. Dots mark selected checkpoints. MobileNetV3 leveled off around epochs 15--20. ResNet34 converged more slowly to a higher EER.}
+\label{fig:train_embed}
+\end{figure}
+
+\subsection{Architecture ablation}
+The comparison uses the 100 validation subjects, five gallery images per eye before QC and the same input convention. The first four configurations use seed 42. The last column summarizes seeds 42, 43 and 44. Each grid variant uses 16 channels per cell unless indicated otherwise.
+\begin{table}[H]
+\centering
+\caption{Validation FNIR (\%) at 1\% FPIR for backbone and projection variants}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabularx}{\linewidth}{|l|C|C|C|C|c|}
+\hline
+\multirow{2}{*}{Backbone} & \multicolumn{2}{c|}{OS16, 256 dimensions} & OS32, 256 & OS32, 512 & OS32, 512 \\
+\cline{2-6}
+ & GAP & Conv $1\times1$ & Conv $1\times1$ & Conv $1\times1$ & 3 seeds \\
+\hline
+MobileNetV3 (3.3M) & 13.43 & 6.67 & 9.05 & \textbf{5.96} & $7.21\pm1.17$ \\
+\hline
+ResNet34 (21.6M) & 21.77 & 13.67 & 18.16 & \textbf{12.03} & $12.25\pm0.64$ \\
+\hline
+\end{tabularx}
+\end{table}
+\begin{itemize}
+\item \textbf{Spatial grid.} At OS16 with 256 dimensions, replacing GAP with projection and flattening reduced FNIR from 13.43\% to 6.67\% for MobileNetV3 and from 21.77\% to 13.67\% for ResNet34. The relative reductions of 50.3\% and 37.2\% support retaining texture location.
+\item \textbf{Stride and dimension.} Holding 256 dimensions and 16 channels per cell fixed, increasing the stride from 16 to 32 raised FNIR from 6.67\% to 9.05\% and from 13.67\% to 18.16\%, respectively. At OS32, increasing the dimension to 512 reduced FNIR to 5.96\% and 12.03\%. Without a corresponding OS16, 512-dimensional run, the comparison with the final model cannot isolate stride.
+\item \textbf{Channel count.} With 64 channels per cell at OS16, MobileNetV3 and ResNet34 achieved 11.39\% and 12.36\% FNIR. At OS32 with 512 dimensions, MobileNetV3 gave 5.96\%, 6.99\% and 6.19\% with 16, 32 and 64 channels. We selected 16 channels for the lowest observed error and shortest flattened vector. MobileNetV3 used fewer parameters and outperformed ResNet34 across all three seeds in the selected configuration. Single-seed trials cannot establish the stability of the other rankings.
+\end{itemize}
+
+\section{ArcIris, fine-tuning and distillation}
+\subsection{Pretrained ArcIris}
+ArcIris~\cite{arciris}, developed by the Computer Vision Research Laboratory at the University of Notre Dame, starts from a task closer to our target than ImageNet classification. Its iResNet-100 backbone has 85.9 million parameters and produces 512-dimensional embeddings. It replicates the grayscale strip across three channels without circular padding.
+
+Khan and colleagues report 286,649 NIR images from 2,759 identities across Notre Dame datasets, including ND-Iris-0405, ND-GFI, LivDet-Iris 2017, ND-TimeLapseIris-2012 and ND-CrossSensor-Iris-2013. The published list of pretraining datasets excludes CASIA-Iris-Thousand.
+
+\subsection{Fine-tuning on Thousand}
+We initialized each ArcFace class weight with the normalized mean embedding of that class from the pretrained network. This aligns the initial head with the existing feature space. The backbone and head learning rates were $5\cdot10^{-5}$ and $10^{-3}$, respectively. We used one warmup epoch followed by cosine decay, a batch size of 32 and 30 epochs. Each epoch took approximately 3.2 minutes on an RTX 3060. We evaluated EER after every epoch and selected epoch 20.
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{train_arciris.pdf}
+\caption[Fine-tuning ArcIris on Thousand]{Training ArcFace loss, validation EER and validation FNIR at 1\% FPIR, on logarithmic scales. The dotted line represents pretrained ArcIris and the dashed line the selected MobileNetV3. Validation EER levels off around epoch 20.}
+\label{fig:train_arciris}
+\end{figure}
+
+\subsection{Distilling features into MobileNetV3}
+ArcIris has about 26 times as many parameters as MobileNetV3. We used knowledge distillation~\cite{hinton_kd} to transfer information from the fine-tuned teacher to the smaller student. Only the student is required for inference.
+
+\paragraph{Student and teacher.} For each seed, we restored MobileNetV3 and its ArcFace head from the checkpoint with the lowest validation EER (epoch 28 for seed 42). The frozen ArcIris teacher processed the same augmented image as the student.
+
+\paragraph{Aligning embedding spaces.} Independent training can assign different meanings to corresponding coordinates. A bias-free $512\times512$ linear projection $P$ maps student features into the teacher's coordinate system, in the spirit of FitNets~\cite{fitnets}. Let $S$ and $T$ contain the student and teacher class centers as rows in the same order. We averaged embeddings of unaugmented training images by eye and normalized each mean to unit length. Using 1,398 paired centers, we initialized the map by orthogonal Procrustes~\cite{procrustes},
+\[
+ S^\top T=U\Sigma V^\top,\quad
+ Q_0=UV^\top\in\arg\min_{Q^\top Q=I}\|SQ-T\|_F^2,\quad P_0=Q_0^\top.
+\]
+The transpose converts the row-vector solution to the column-vector convention $Pe_s$. Orthogonality holds at initialization. Subsequent unconstrained updates can change angles and distances. We discard $P$ at inference.
+
+\paragraph{Training objective.} For student and teacher embeddings $e_s,e_t$, we average the following loss over the batch,
+\[
+ \mathcal L=\mathcal L_{\rm ArcFace}(e_s)+10\bigl(1-\cos(Pe_s,e_t)\bigr).
+\]
+The second term aligns the direction of the projected student features with the teacher. ArcFace continues to separate eye classes in the student's own output space. We trained for 20 epochs with batches of 128, a backbone learning rate of $5\cdot10^{-5}$ and a tenfold rate for the head and projection. One warmup epoch preceded cosine decay. We measured EER every two epochs for seeds 42, 43 and 44.
+
+An earlier variant initialized the head from the teacher's class centers and omitted the projection. Its validation FNIR was 4.29\%, compared with 3.85\% for the configuration above. Changing both components prevents attribution to either alone. Starting the student directly from ImageNet weights gave 5.93\% validation FNIR.
+\begin{figure}[H]
+\centering
+\includegraphics[width=1\linewidth]{train_distill.pdf}
+\caption[Distillation across three seeds]{The panels show the ArcFace component of training loss, validation EER and validation FNIR at 1\% FPIR. Dots mark checkpoints selected from evaluations every two epochs. The dashed line is the seed 42 student before distillation and the dotted line is fine-tuned ArcIris. Most gains occurred by epochs 10--16.}
+\label{fig:train_distill}
+\end{figure}
+
+\section{Embedding model comparison}
+\begin{table}[H]
+\centering
+\caption{Embedding models on the CASIA-Iris-Thousand validation set. Error rates and Rank-1 accuracy are percentages.}
+\label{tab:embedders}
+\small
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|}
+\hline
+Embedder & FNIR & EER & FRR @ $10^{-4}$ & Rank-1 & Parameters & CPU (ms) \\
+\hline
+MobileNetV3 (ImageNet, trained on Thousand) & 5.96 & 0.93 & 7.12 & 98.4 & 3.3M & 6 \\
+\hline
+ResNet34 (ImageNet, trained on Thousand) & 12.03 & 1.59 & 15.02 & 97.1 & 21.6M & 13 \\
+\hline
+MobileNetV3 distilled from ArcIris & 3.85 & 0.60 & 4.11 & 98.7 & 3.3M & 6 \\
+\hline
+ArcIris (pretrained) & 2.51 & 0.78 & 4.30 & 98.8 & 85.9M & 164 \\
+\hline
+\textbf{Fine-tuned ArcIris} & \textbf{1.09} & \textbf{0.28} & \textbf{1.23} & \textbf{99.1} & 85.9M & 164 \\
+\hline
+\end{tabularx}
+\end{table}
+FNIR is measured at 1\% FPIR and the FRR column uses FAR $10^{-4}$. MobileNetV3, ResNet34 and the distilled student use seed 42. CPU latency covers one forward pass for one image with four threads.
+
+\begin{itemize}
+\item \textbf{Transfer.} Pretrained ArcIris achieved 2.51\% validation FNIR compared with 5.96\% for MobileNetV3. Architecture, capacity, source data and training procedure all differ, so this comparison cannot isolate domain-specific pretraining. Fine-tuning ArcIris reduced its FNIR to 1.09\%.
+\item \textbf{Distillation.} Across three seeds, MobileNetV3 validation FNIR fell from $7.21\pm1.17$\% to $4.33\pm0.48$\% and mean EER from 0.93\% to 0.57\%. All seeds improved. Isolating the teacher's contribution would require a control that continues training for the same 20 epochs with the same learning rate schedule and no teacher.
+\item \textbf{Inference cost.} ArcIris took about 164\,ms per image on CPU compared with 6\,ms for MobileNetV3. These measurements exclude preprocessing, segmentation, normalization and gallery search.
+\end{itemize}
+We selected fine-tuned ArcIris as the final embedding model and retained the other networks for comparison.
+
+\chapter{Matching and threshold selection}
+\label{sec:matching}
+\section{Similarity scores}
+For nonzero embeddings $u,v$, cosine similarity measures directional alignment,
+\[
+ s(u,v)=\frac{u^\top v}{\|u\|_2\|v\|_2}\in[-1,1].
+\]
+For unit vectors it reduces to a dot product. We used circular shifts during training. Testing extra shifts of $\pm8$ and $\pm16$ columns during embedding comparison did not improve validation results, so we used a single unshifted strip. IrisCode uses the normalized Hamming score in Chapter~\ref{sec:iriscode}. All methods follow the same threshold protocol.
+
+\section{Threshold selection}
+Let $G_j$ contain the valid gallery images of enrolled eye $j$. For probe $x$, its score against that eye is $S_j(x)=\max_{g\in G_j}s(x,g)$. We return the highest-scoring of $K$ enrolled eyes if $\max_j S_j(x)\ge t$. A probe that fails QC is always rejected.
+
+\paragraph{From one eye to the full gallery.} For an unknown probe passing QC, define $A_j=\{S_j(x)\ge t\}$. The probability $p(t)=P(A_j)$ concerns one image compared with an eye represented by up to five images. Pairwise verification FAR concerns a single image pair.
+
+Suppose the $K$ false-match events are independent and equally likely. Correct rejection requires all $K$ scores to fall below the threshold. Hence
+\[
+ P\!\left(\bigcap_{j=1}^{K} A_j^c\right)=(1-p(t))^K,\qquad
+ P\!\left(\bigcup_{j=1}^{K} A_j\right)=1-(1-p(t))^K.
+\]
+For a target false identification probability $\alpha$, solving $\alpha=1-(1-p)^K$ gives $1-p=(1-\alpha)^{1/K}$. We denote the resulting image-to-eye target by
+\[
+ \mathrm{FAR}^{*}=1-(1-\alpha)^{1/K}.
+\]
+With $K=300$ test eyes and $\alpha=1\%$, the target is approximately $3.35\cdot10^{-5}$, or one exceedance per 30,000 image-to-eye comparisons.
+
+\paragraph{Three operating settings.} All empirical quantiles use linear interpolation.
+\begin{enumerate}
+\item \textbf{Threshold from unknown test probes.} For each draw, we take the $(1-\alpha)$ quantile of the highest gallery scores of unknown probes. On test this is an oracle reference for comparing discrimination at a common FPIR. It requires knowing which test probes are unknown.
+\item \textbf{Gallery calibration on the validation set.} A validation open-set draw enrolls 150 eyes. For the separate transfer estimate, we use all valid validation images and the gallery of all 200 validation eyes. Each image competes only against eyes of other people. We take the $(1-\mathrm{FAR}^{*})$ quantile using the target gallery size $K=300$, round to four decimal places and hold this threshold fixed over all ten test draws.
+\item \textbf{Calibration on the test gallery.} Within each draw, we use each valid gallery image as a query, exclude both eyes of its owner and compute one maximum score per remaining eye. We use the same quantile rule with $K$ equal to the number of successfully enrolled eyes and retain the full threshold precision. Enrollment data alone suffice to recompute this threshold when the gallery changes.
+\end{enumerate}
+
+\paragraph{Limits of the approximation.} All comparisons share a probe and can be correlated. Eye galleries differ in image quality and the number of usable templates. At most 1,500 test gallery images each compete against 298 eyes of other subjects, yielding at most 447,000 scores. Only about 15 scores occupy the target tail, so a few high scores can move the threshold substantially. Calibration uses images that passed QC, while observed FPIR includes rejected QC failures in its denominator. The formula therefore approximates system FPIR.
+
+\chapter{Test results}
+\section{Main comparison}
+Each draw includes 150 enrolled and 50 unknown subjects. All 400 eyes had at least one usable gallery image before sampling (0\% FTE). Table~\ref{tab:openset} reports seed 42 for MobileNetV3 and its distilled variant. The $\pm$ values describe variation across ten draws. The first open-set column compares FNIR at 1\% FPIR using scores from unknown test probes. The next two columns report observed FNIR and FPIR using the same gallery calibration formula. We hold the threshold estimated on validation data fixed across test draws and recompute the test gallery threshold from enrollment images for each draw. The demo uses the latter approach.
+\begin{table}[H]
+\centering
+\caption{Recognition results on the CASIA-Iris-Thousand test set (\%)}
+\label{tab:openset}
+\scriptsize
+\setlength{\tabcolsep}{2pt}
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|c|c|c|}
+\hline
+ & \multicolumn{3}{c|}{Open-set identification (target FPIR 1\%)} & & FRR @ & FRR @ & & \\
+\cline{2-4}
+Method & \makecell{Threshold from\\unknown test probes\\FNIR @ 1\% FPIR} & \makecell{Calibrated\\on validation\\FNIR/FPIR} & \makecell{Calibrated on\\test gallery\\FNIR/FPIR} & EER & \makecell{FAR\\$10^{-3}$} & \makecell{FAR\\$10^{-4}$} & Rank-1 & Rank-5 \\
+\hline
+IrisCode (baseline) & $5.77\pm0.40$ & 6.98/0.58 & $5.39\pm0.53$/1.61 & 1.09 & 2.79 & 5.55 & 97.55 & 98.45 \\
+\hline
+MobileNetV3 & $6.50\pm1.06$ & 5.74/1.72 & $5.80\pm0.60$/1.73 & 0.86 & 2.70 & 5.83 & 98.20 & 98.85 \\
+\hline
+ResNet34 & $12.85\pm0.70$ & 13.43/0.85 & $11.29\pm1.24$/1.77 & 1.63 & 5.65 & 12.30 & 96.45 & 98.25 \\
+\hline
+Distilled MobileNetV3 & $4.83\pm0.92$ & 4.06/2.00 & $4.23\pm0.71$/1.91 & 0.51 & 1.37 & 3.41 & 98.80 & 99.05 \\
+\hline
+ArcIris (pretrained) & $3.19\pm0.49$ & 3.06/1.29 & $3.03\pm0.39$/1.55 & 0.57 & 1.20 & 2.35 & 98.75 & 98.95 \\
+\hline
+\textbf{Fine-tuned ArcIris} & $\mathbf{1.37\pm0.27}$ & \textbf{1.21}/1.50 & $\mathbf{1.54\pm0.35}$/0.88 & \textbf{0.15} & \textbf{0.20} & \textbf{0.55} & \textbf{99.00} & \textbf{99.05} \\
+\hline
+\end{tabularx}
+\end{table}
+\paragraph{Results across seeds.} Each distilled run started from the student trained with the same seed.
+\begin{table}[H]
+\centering
+\caption{MobileNetV3 before and after distillation on the CASIA-Iris-Thousand test set (\%)}
+\label{tab:seeds}
+\small
+\begin{tabularx}{\linewidth}{|L|c|c|c|c|c|}
+\hline
+ & \multicolumn{2}{c|}{\makecell{FNIR @ FPIR 1\%,\\threshold from unknown test probes}} & \makecell{FNIR/FPIR} & & \\
+\cline{2-3}
+Model & seed 42/43/44 & Mean & \makecell{Calibrated on\\test gallery} & EER & \makecell{FRR @\\FAR $10^{-4}$} \\
+\hline
+MobileNetV3 & 6.50/6.39/7.26 & $6.72\pm0.47$ & 6.30 / 1.63 & 0.89 & 5.88 \\
+\hline
+Distilled MobileNetV3 & 4.83/4.61/4.95 & $\mathbf{4.80\pm0.17}$ & \textbf{4.50} / 1.69 & \textbf{0.53} & \textbf{3.34} \\
+\hline
+\end{tabularx}
+\end{table}
+The last three columns average over seeds. The mean FNIR at fixed FPIR includes the sample standard deviation across seeds.
+
+\section{Same-eye and different-person scores}
+Figure~\ref{fig:score_distributions} shows individual verification scores before taking the maximum across an eye's gallery. For each method, we compared 17,725 same-eye pairs and 7,823,195 different-person pairs on test. Each distribution is normalized separately so that the much larger impostor group does not dominate the plot.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.98\linewidth]{score_distributions.pdf}
+\caption[Verification score distributions]{Orange denotes different-person pairs and green denotes same-eye pairs. Dashed lines indicate medians. IrisCode uses one minus normalized HD with bin width 0.005. The three neural models use cosine similarity with bin width 0.02. Both MobileNetV3 variants use seed 42.}
+\label{fig:score_distributions}
+\end{figure}
+For MobileNetV3, median same-eye cosine similarity rose from 0.698 to 0.730 after distillation, while the impostor median remained near zero. The fifth percentile of same-eye scores was 0.495 for fine-tuned ArcIris and 0.442 for the distilled model. A single unusually high impostor score can still cause a false identification in a gallery search.
+
+\section{FNIR--FPIR curves}
+We swept the target FPIR from 0.1\% to 10\% in steps of 0.1 percentage points. For each target $a$ and draw, we linearly interpolated the $(1-a)$ quantile of the maximum scores for the 1,000 unknown test probes. We averaged the observed FPIR and FNIR over ten draws. These curves require test labels and serve to compare discrimination.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{fnir_fpir.pdf}
+\caption[Open-set identification on the CASIA-Iris-Thousand test set]{FNIR versus observed FPIR on a logarithmic horizontal axis. The vertical line marks the 1\% reference in the first open-set column of Table~\ref{tab:openset}. The MobileNetV3 runs use seed 42.}
+\label{fig:fnir_fpir}
+\end{figure}
+Tightening FPIR from 1\% to 0.1\% increased FNIR from 1.37\% to 2.00\% for fine-tuned ArcIris and from 4.83\% to 7.07\% for distilled MobileNetV3. The leftmost operating point corresponds to just one false accept per draw and is sensitive to individual unknown probes.
+
+\section{Interpretation}
+\begin{itemize}
+\item \textbf{At 1\% FPIR}, fine-tuned ArcIris achieved the lowest FNIR (1.37\%), 1.82 percentage points below pretrained ArcIris (3.19\%) and 4.40 below IrisCode (5.77\%). Verification FRR at FAR $10^{-4}$ was 0.55\% for fine-tuned ArcIris and 5.55\% for IrisCode.
+\item \textbf{Verification and identification.} MobileNetV3 achieved a lower EER than IrisCode (0.86\% versus 1.09\%) but a higher FNIR at 1\% FPIR (6.50\% versus 5.77\%). Their order changed between pairwise discrimination and gallery search at a strict operating point.
+\item \textbf{Distilled MobileNetV3.} FNIR at 1\% FPIR fell by 1.67, 1.78 and 2.31 percentage points for seeds 42, 43 and 44 (Table~\ref{tab:seeds}). Mean FNIR fell from 6.72\% to 4.80\% and mean EER from 0.89\% to 0.53\%. Inference still requires 3.3 million parameters.
+\item \textbf{Calibration.} For fine-tuned ArcIris, the threshold calibrated on validation data gave 1.21\% FNIR and 1.50\% FPIR. With calibration on the test gallery, FNIR increased to 1.54\% and FPIR fell to 0.88\%, closer to the 1\% target. Across the six methods, mean gallery-calibrated FPIR ranged from 0.88\% to 1.91\%.
+\end{itemize}
+
+\chapter{Error analysis}
+The first two sections diagnose fine-tuned ArcIris with all subjects enrolled and five gallery images per eye before QC. We compare valid images in each partition with the eye identities of other subjects in that partition. The calibration formula uses $K=200$ on validation and $K=400$ on test. The 1\% FPIR is a calibration target. Without unknown subjects, this diagnostic setup cannot measure actual FPIR. The last section returns to the open-set protocol of Table~\ref{tab:openset}.
+
+We assign each error to one category. A failed QC check rejects a probe before feature extraction. Otherwise, the top-ranked eye may be correct but below threshold, or it may be incorrect, including the other eye of the same subject. An incorrect top rank becomes an accepted misidentification only if the score reaches the threshold.
+\begin{table}[H]
+\centering
+\caption{Diagnostic errors of fine-tuned ArcIris with all subjects enrolled}
+\label{tab:errors}
+\small
+\begin{tabular}{|l|c|c|}
+\hline
+ & Val (100 subjects) & Test (200 subjects) \\
+\hline
+Probes & 1000 & 2000 \\
+\makecell[l]{Threshold calibrated on the\\full partition (cosine similarity)} & 0.356 & 0.380 \\
+\hline
+Probes failing QC & 9 & 18 \\
+Correct top rank, rejected & 6 & 11 \\
+Incorrect top rank, rejected & 0 & 2 \\
+\textbf{Incorrect top rank, accepted} & \textbf{0} & \textbf{0} \\
+\hline
+\textbf{Total errors} & \textbf{15 (1.50\%)} & \textbf{31 (1.55\%)} \\
+\hline
+Failed gallery images / FTE & 0 / 0\% & 17 / 0\% \\
+\hline
+\end{tabular}
+\end{table}
+
+\section{Validation set}
+\label{sec:err_val}
+Nine failed probes came from two subjects, seven from S5640 and two from S5687. Eyelids frequently hid the lateral iris boundary, leaving too few points for fitting.
+
+Six more probes from five subjects ranked the correct eye first but scored 0.246--0.355, below the threshold of 0.356. There were no incorrect top ranks. Estimating the threshold from gallery images alone gave 0.350 and reduced these rejections to four.
+
+All six probes showed glasses. Visible effects included highlights over the iris, frames covering the annulus and blurred texture. Most corresponding gallery images showed no glasses. For S5484L08, glasses were also present at enrollment but the reflection appeared elsewhere.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.79\linewidth]{error_demo.pdf}
+\caption[Rejected validation probes]{Examples from different subjects. Each row shows a CLAHE-enhanced probe, the rejection decision and the highest-scoring gallery image of the correct eye. All probes shown have glasses and rank the correct eye first.}
+\label{fig:error_demo}
+\end{figure}
+
+\section{Test set}
+\label{sec:err_test}
+QC rejected 18 probes and 17 gallery images. Each eye retained at least one image, so FTE remained 0\%. Of these 35 failures, 21 had too few lateral points, 11 excessive spill, two excessive center displacement and one insufficient usable area. Narrow openings and eyelid occlusion were common. Subject S5747, whose upper eyelid obscured much of the eye, accounted for 12 images.
+
+Thirteen further probes from 11 people were rejected. Eleven ranked the correct eye first with scores between 0.238 and 0.378, below 0.380. Two ranked a different person first but also fell below threshold (0.287 and 0.312). No incorrect identification was accepted in this diagnostic setting. Gallery-only calibration gave a threshold of 0.385 and increased the number of rejections despite correct Rank-1 identification from 11 to 13, including two more images of S5203.
+
+Glasses appeared in 12 of the 13 cases. The lowest two scores (0.238 and 0.260) belonged to S5747, who wore glasses and had nearly half the annulus covered by the eyelid. S5811R09 was the sole case without glasses.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.79\linewidth]{error_demo_test.pdf}
+\caption[Rejected test probes]{The left column shows CLAHE-enhanced probes. The first two middle panels show the highest-scoring gallery image of a different person, both below threshold. The remaining rows show four low-scoring correct top ranks, one per subject. The right column shows the best gallery match from the true eye.}
+\label{fig:error_demo_test}
+\end{figure}
+
+\section{False identification of unknown probes}
+\label{sec:unknown_errors}
+In open-set testing, gallery-calibrated ArcIris falsely accepted 88 of 10,000 unknown probe presentations (0.88\% FPIR). These corresponded to 57 distinct images from 21 people. The same image can recur in several draws, so the 88 presentations are not independent images.
+
+Draw 7 had the highest FPIR, with 35 false accepts in 1,000 probes from unknown subjects. Errors involved 12 eyes of 11 people. S5655, S5954 and S5003 contributed eight, seven and five false accepts, respectively. These three subjects accounted for 20 of the 35 errors. Multiple captures of the same person can exceed the threshold, allowing a small number of subjects to influence a draw substantially.
+\begin{figure}[H]
+\centering
+\includegraphics[width=.96\linewidth]{unknown_accepts.pdf}
+\caption[False accepts on the CASIA-Iris-Thousand test set]{Each column pairs an unknown probe (top) with its highest-scoring gallery match (bottom). Both images are shown after CLAHE. We selected the highest score for each unknown subject in draw 7 and show the top three subjects. All scores exceed the gallery-calibrated threshold.}
+\label{fig:unknown_accepts}
+\end{figure}
+
+\chapter{Limitations}
+\begin{itemize}
+\item \textbf{Segmentation annotations.} The annotated validation and test sets contain just four and ten people. Repeated images of each eye limit how confidently small IoU differences can be generalized to new subjects.
+\item \textbf{Data coverage.} Recognition results here cover CASIA-Iris-Thousand images from one camera type.
+\item \textbf{Sources of variation.} The three seeds reflect differences in training. The ten evaluation draws change the enrolled and unknown groups while holding the checkpoint fixed. They reuse the same 200 test subjects, so they do not represent ten independent datasets.
+\item \textbf{Eyeglasses.} With everyone enrolled, glasses appeared in six of six validation and 12 of 13 test errors after QC. Comparing failure rates would require the total number of probes with and without glasses.
+\item \textbf{QC failures.} In that test setting, QC rejected 18 of 2,000 probes (0.90\%). Another 13 (0.65\%) were rejected after feature extraction.
+\item \textbf{Latency.} Device-level evaluation should measure the full time from image acquisition to decision, including search over a gallery of realistic size.
+\end{itemize}
+
+\chapter{Team contributions}
+\begin{table}[H]\centering\small
+\caption{Division of project responsibilities}
+\begin{tabularx}{\linewidth}{|l|L|c|}\hline
+Member & Responsibilities & Share \\\hline
+Đặng Hoàng Sơn (lead) & Pipeline design, MobileNetV3 and ArcIris embedding models, fine-tuning, distillation and final review & 20\% \\\hline
+Bùi Doãn Khang & Three-class labels from UFPR, manual pupil corrections, training and comparison of U-Net and UNet++ with MobileNetV2 and ResNet34 encoders & 16\% \\\hline
+Lê Kế Đức & Circle fitting using the perpendicular bisector, quality control, rubber-sheet mapping and IrisCode baseline & 16\% \\\hline
+Nguyễn Hoàng Trung Kiên & Literature review, CASIA-Iris-Thousand and UFPR data preparation, subject-level partitions, CLAHE, report preparation and writing & 16\% \\\hline
+Ngô Đức Huy & Evaluation protocol, repeated unknown-subject sampling, FNIR and FPIR measurement, threshold selection and gallery calibration & 16\% \\\hline
+Nguyễn Đức Anh & ResNet34 and ablations for comparison with MobileNetV3, error analysis, Gradio~\cite{gradio} demo, Docker, repository documentation and weight downloads & 16\% \\\hline
+\end{tabularx}\end{table}
+
+\chapter{Conclusions and future work}
+\section{Conclusions}
+For open-set recognition on CASIA-Iris-Thousand, fine-tuned ArcIris achieved the lowest FNIR among the evaluated methods. At 1\% FPIR using test-derived thresholds, its \textbf{FNIR was 1.37\%}, compared with 5.77\% for IrisCode. Its one-to-one verification EER was 0.15\%.
+
+Fine-tuning ArcIris reduced validation FNIR from 2.51\% to 1.09\%. In the spatial ablation at OS16 and 256 dimensions, projecting channels and flattening the feature grid in place of GAP reduced FNIR by approximately 50\% for MobileNetV3 and 37\% for ResNet34.
+
+Distilled MobileNetV3 offers a smaller option for resource-constrained devices. Its mean test FNIR at 1\% FPIR was 4.80\% across three seeds. Embedding one image on the CPU took approximately 6\,ms for MobileNetV3 and 164\,ms for ArcIris.
+
+Gallery calibration lets an operator update the threshold after enrollment without a separate labeled validation set. Fine-tuned ArcIris yielded \textbf{1.54\% FNIR at 0.88\% observed FPIR}. Compared with the threshold calibrated on validation data (1.21\% FNIR, 1.50\% FPIR), FNIR rose by 0.33 percentage points and mean FPIR moved closer to the 1\% target. False identification of unknown probes remained possible (Figure~\ref{fig:unknown_accepts}).
+
+\section{Future work}
+\begin{enumerate}
+\item \textbf{Score fusion.} Standardize embedding and IrisCode scores against impostor distributions and evaluate weighted combinations. Local phase and learned features may produce complementary errors. Measure both recognition accuracy and computational cost as the gallery grows.
+\item \textbf{Distillation.} At 1\% FPIR on the test set, distilled MobileNetV3 averaged 4.80\% FNIR across three seeds, about 3.5 times the FNIR of fine-tuned ArcIris (1.37\%). Future experiments could test a larger student, transfer relationships between samples or use additional unlabeled images to cover more variation in teacher outputs.
+\item \textbf{Difficult images.} Add segmentation labels for narrow eyes and severe occlusions. Evaluate circle fitting when only one lateral arc is visible. QC failures currently exceed post-embedding rejections in the all-enrolled diagnostic.
+\item \textbf{Eyeglass segmentation.} Label frames and reflections in a subset of Thousand and evaluate a mask that marks these regions as noise during normalization.
+\item \textbf{Enrollment coverage.} Include gallery images with glasses for users who wear them and test whether matching capture conditions reduces rejections.
+\item \textbf{Camera changes.} Extend comparisons across devices and measure both score shifts and the deviation from the target FPIR after per-device gallery calibration.
+\item \textbf{Visible light.} The pipeline currently uses NIR illumination. Future experiments could retrain segmentation and fine-tune embeddings on UBIRIS.v2~\cite{ubiris} or mobile MICHE-I~\cite{miche} images. Evaluate RGB-to-RGB recognition separately from NIR-gallery to RGB-probe matching. Dark irises and stronger environmental reflections may obscure texture under visible light.
+\end{enumerate}
+
+\begin{thebibliography}{99}
+\addcontentsline{toc}{chapter}{\bibname}
+\bibitem{casia} Chinese Academy of Sciences' Institute of Automation (CASIA). \emph{CASIA-Iris-Thousand} (CASIA-IrisV4).
+  \url{http://biometrics.idealtest.org/}. Kaggle distribution:
+  \url{https://www.kaggle.com/datasets/achampetasonali/casia-iris-thousand}.
+\bibitem{ufpr} C.~S. Bezerra, R.~Laroca, D.~R. Lucio, E.~Severo, L.~F. Oliveira, A.~S. Britto~Jr., D.~Menotti.
+  Robust Iris Segmentation Based on Fully Convolutional Networks and Generative Adversarial Networks.
+  \emph{SIBGRAPI}, 2018. Annotations: \url{https://web.inf.ufpr.br/vri/databases/iris-segmentation-annotations/}.
+\bibitem{daugman} J.~Daugman. How Iris Recognition Works. \emph{IEEE Transactions on Circuits and Systems for Video
+  Technology}, 14(1):21--30, 2004.
+\bibitem{clahe} K.~Zuiderveld. Contrast Limited Adaptive Histogram Equalization. \emph{Graphics Gems IV},
+  Academic Press, 1994.
+\bibitem{unetpp} Z.~Zhou, M.~M.~R. Siddiquee, N.~Tajbakhsh, J.~Liang. UNet++: A Nested U-Net Architecture for
+  Medical Image Segmentation. \emph{DLMIA (MICCAI Workshop)}, 2018.
+\bibitem{smp} P.~Iakubovskii. Segmentation Models Pytorch. \url{https://github.com/qubvel-org/segmentation_models.pytorch}.
+\bibitem{mobilenetv2} M.~Sandler, A.~Howard, M.~Zhu, A.~Zhmoginov, L.-C. Chen. MobileNetV2: Inverted Residuals and
+  Linear Bottlenecks. \emph{CVPR}, 2018.
+\bibitem{mobilenetv3} A.~Howard, M.~Sandler, G.~Chu, L.-C. Chen, B.~Chen, M.~Tan, W.~Wang, Y.~Zhu, R.~Pang,
+  V.~Vasudevan, Q.~V. Le, H.~Adam. Searching for MobileNetV3. \emph{ICCV}, 2019.
+\bibitem{resnet} K.~He, X.~Zhang, S.~Ren, J.~Sun. Deep Residual Learning for Image Recognition. \emph{CVPR}, 2016.
+\bibitem{arcface} J.~Deng, J.~Guo, N.~Xue, S.~Zafeiriou. ArcFace: Additive Angular Margin Loss for Deep Face
+  Recognition. \emph{CVPR}, 2019.
+\bibitem{arciris} S.~K. Khan, P.~J. Flynn, A.~Czajka. Lowering the Barrier to IREX Participation: Open-Source
+  Algorithms, Toolkit, and Benchmarking for Iris Recognition. arXiv:2605.20735, 2026. Code and weights:
+  \url{https://github.com/CVRL/OpenSourceIrisRecognition}.
+\bibitem{hinton_kd} G.~Hinton, O.~Vinyals, J.~Dean. Distilling the Knowledge in a Neural Network.
+  \emph{NIPS Deep Learning Workshop}, 2015 (arXiv:1503.02531).
+\bibitem{fitnets} A.~Romero, N.~Ballas, S.~E. Kahou, A.~Chassang, C.~Gatta, Y.~Bengio. FitNets: Hints for Thin Deep
+  Nets. \emph{ICLR}, 2015.
+\bibitem{procrustes} P.~H. Schönemann. A Generalized Solution of the Orthogonal Procrustes Problem.
+  \emph{Psychometrika}, 31(1):1--10, 1966.
+\bibitem{iso19795} ISO/IEC 19795-1. Information technology --- Biometric performance testing and reporting ---
+  Part 1: Principles and framework.
+\bibitem{irex} NIST. Iris Exchange (IREX) program. \url{https://www.nist.gov/programs-projects/iris-exchange-irex-overview}.
+\bibitem{adamw} I.~Loshchilov, F.~Hutter. Decoupled Weight Decay Regularization. \emph{ICLR}, 2019.
+  \url{https://openreview.net/forum?id=Bkg6RiCqY7}.
+\bibitem{kasa} I.~Kåsa. A Circle Fitting Procedure and Its Error Analysis.
+  \emph{IEEE Transactions on Instrumentation and Measurement}, IM-25(1):8--14, 1976.
+  \url{https://doi.org/10.1109/TIM.1976.6312298}.
+\bibitem{gradio} A.~Abid, A.~Abdalla, A.~Abid, D.~Khan, A.~Alfozan, J.~Zou.
+  Gradio: Hassle-Free Sharing and Testing of ML Models in the Wild. \url{https://arxiv.org/abs/1906.02569}, 2019.
+\bibitem{ubiris} H.~Proença, S.~Filipe, R.~Santos, J.~Oliveira, L.~A.~Alexandre.
+  The UBIRIS.v2: A Database of Visible Wavelength Iris Images Captured On-the-Move and At-a-Distance.
+  \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence}, 32(8):1529--1535, 2010.
+  \url{https://doi.org/10.1109/TPAMI.2009.66}.
+\bibitem{miche} M.~De Marsico, M.~Nappi, D.~Riccio, H.~Wechsler.
+  Mobile Iris Challenge Evaluation (MICHE)-I, biometric iris dataset and protocols.
+  \emph{Pattern Recognition Letters}, 57:17--23, 2015.
+  \url{https://www.sciencedirect.com/science/article/pii/S0167865515000574}.
+\end{thebibliography}
+
+\end{document}

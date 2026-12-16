@@ -54,9 +54,9 @@ old_unet:                        # U-Net amodal của v2 cũ — chỉ dùng đ�
   softmax_classes: 4             # predict chỉ softmax 4 kênh đầu (kênh 4–5 là đĩa amodal, bỏ); block không có key này → softmax toàn bộ num_classes
 
 segmentation:                    # U-Net 3 lớp — train trên nhãn UFPR 3 lớp
-  checkpoint: models/seg/unetpp_mbv2.pth   # = runs/seg/UnetPlusPlus_mobilenet_v2_e30/best.pth (30 epoch, best epoch 25) — tải từ GitHub Release
-  arch: UnetPlusPlus             # tên class trong smp: UnetPlusPlus (chọn: test IoU iris 0.932 / pupil 0.969) | Unet (configs/seg/unet_mbv2.yaml: 0.928 / 0.968, nhanh hơn 3.8 ms/ảnh)
-  encoder_name: mobilenet_v2     # mobilenet_v2 (chọn: test IoU iris 0.932 / pupil 0.969 ≈ resnet34 0.932 / 0.970, nhẹ ~4×)
+  checkpoint: models/seg/unetpp_mbv2.pth   # = runs/seg/UnetPlusPlus_mobilenet_v2_e30/best.pth (30 epoch, best epoch 25) — tải từ GitHub Release, mean IoU từng ảnh trên test (iris/pupil): 0.931/0.967
+  arch: UnetPlusPlus             # tên class trong smp: UnetPlusPlus (chọn: mean IoU từng ảnh trên test: iris 0.931 / pupil 0.967) | Unet (configs/seg/unet_mbv2.yaml: 0.928 / 0.966, nhanh hơn 3.8 ms/ảnh)
+  encoder_name: mobilenet_v2     # mobilenet_v2 (chọn: mean IoU từng ảnh trên test: iris 0.931 / pupil 0.967 ≈ resnet34 0.932 / 0.968, nhẹ ~4×)
                                  # | resnet34 (configs/seg/unetpp_r34.yaml)
   encoder_weights: imagenet      # pretrain lúc train; lúc load checkpoint thì truyền None
   in_channels: 1

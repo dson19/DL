@@ -264,7 +264,7 @@ def error_demo(cfg, device, extra=(), split="val", name="error_demo", n_rej=6):
         if wrong[i]:
             b.imshow(img(stems[gal[top[i]]]), cmap="gray", vmin=0, vmax=255)
             verdict = "≥ ngưỡng → nhận nhầm" if best[i] >= thr else "< ngưỡng → từ chối"
-            b.set_title(f"điểm cao nhất: {stems[gal[top[i]]]} (người khác) {best[i]:.2f}, {verdict}", fontsize=7, color=RED, pad=2)
+            b.set_title(f"Top-1: {stems[gal[top[i]]]} (người khác)\n{best[i]:.2f} {verdict}", fontsize=7, color=RED, pad=2)
         else:
             b.set_facecolor("0.93")
             b.text(0.5, 0.5, f"TỪ CHỐI\nđiểm cao nhất {best[i]:.2f}\n< ngưỡng {thr:.2f}\n(điểm cao nhất vẫn là đúng người)",
@@ -276,7 +276,7 @@ def error_demo(cfg, device, extra=(), split="val", name="error_demo", n_rej=6):
             ax.set_xticks([]); ax.set_yticks([])
             if ax is not b or wrong[i]:
                 ax.axis("off")
-    plt.subplots_adjust(wspace=0.03, hspace=0.15, left=0.01, right=0.99, top=0.97, bottom=0.01)
+    plt.subplots_adjust(wspace=0.03, hspace=0.24 if wrong.any() else 0.15, left=0.01, right=0.99, top=0.97, bottom=0.01)
     save(fig, name)
 
 def normalize_demo(cfg, device, stems=("S5048L00", "S5003L03")):
