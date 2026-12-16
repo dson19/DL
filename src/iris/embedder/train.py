@@ -109,6 +109,9 @@ def train(cfg, run_dir, device, resume=None, resume_lr=None):
     ec, tc = cfg["embedder"], cfg["embedder"]["train"]
     stems, labels, n_classes = train_items(cfg)
     model = build_model(ec, pretrained=ec["pretrained"] and resume is None).to(device)
+    if tc.get("init_from") and resume is None:                  # khởi tạo từ một run đã train (cùng kiến trúc), vd student distill
+        model.load_state_dict(torch.load(resolve(tc["init_from"]), map_location=device, weights_only=True))
+        print(f"khởi tạo từ {tc['init_from']}", flush=True)
     head = Arcface(n_classes, ec["embed_dim"], ec["arcface"]["scale"], ec["arcface"]["margin"]).to(device)
     teacher = load_teacher(tc["distill"], device) if tc.get("distill", {}).get("teacher") else None
     if tc["head_init"] in ("class_mean", "teacher_class_mean") and resume is None:

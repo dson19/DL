@@ -1,5 +1,5 @@
 """
-Segment (model `segmentation`) + fit 2 đường tròn + rubber sheet cho MỌI ảnh trong metadata (Thousand + Interval)
+Segment (model `segmentation`) + fit 2 đường tròn + rubber sheet cho ảnh Thousand trong metadata (mặc định; --dataset all: cả Interval)
 → <processed_dir>/<stem>.npz:
   ok                      qua QC hay không (False → không có ảnh normalized, FTE)
   img256/noise256         rubber sheet 64×256 (IrisCode)        img512/noise512   64×512 (embedder)
@@ -9,8 +9,8 @@ Segment (model `segmentation`) + fit 2 đường tròn + rubber sheet cho MỌI 
 
 Ảnh đã có file thì bỏ qua (--overwrite để làm lại). Đổi model / tham số fit → đổi processed_dir, đừng ghi đè lẫn lộn.
 
-Chạy: cd v2 && python scripts/normalize_all.py                          # toàn bộ ~22.6k ảnh (~10–15 phút)
-      python scripts/normalize_all.py --dataset interval --limit 50     # thử nhanh
+Chạy: cd src && python scripts/normalize_all.py                         # 20k ảnh Thousand (~10–15 phút trên GPU)
+      python scripts/normalize_all.py --limit 50                        # thử nhanh
 """
 
 import sys
@@ -36,7 +36,8 @@ REPORT_KEYS = ["ok", "fail", "res_pupil", "res_iris", "ratio", "offset", "spill"
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="Segment + fit + rubber sheet → processed_dir/<stem>.npz")
     ap.add_argument("--config", help="file thí nghiệm ghi đè base.yaml")
-    ap.add_argument("--dataset", choices=["thousand", "interval"], help="chỉ làm 1 dataset")
+    ap.add_argument("--dataset", choices=["thousand", "interval", "all"], default="thousand",
+                    help="dataset cần normalize (mặc định thousand — repo DL chỉ dùng Thousand; all: cả Interval nếu có ảnh)")
     ap.add_argument("--limit", type=int, help="chỉ làm N ảnh đầu (thử nhanh)")
     ap.add_argument("--overwrite", action="store_true", help="làm lại cả ảnh đã có file")
     args = ap.parse_args()
@@ -45,7 +46,7 @@ if __name__ == "__main__":
     out_dir = resolve(cfg["data"]["processed_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
     md = pd.read_csv(resolve(cfg["data"]["metadata"]))
-    if args.dataset:
+    if args.dataset != "all":
         md = md[md.dataset == args.dataset]
     if args.limit:
         md = md.head(args.limit)

@@ -13,3 +13,4 @@ matplotlib>=3.7
 tqdm>=4.65
 pytest>=7.4
 gradio>=4
+gdown

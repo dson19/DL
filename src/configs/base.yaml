@@ -172,6 +172,7 @@ embedder:
     head_lr_mult: 10.0           # LR head ArcFace = lr × hệ số này
     weight_decay: 5.0e-4
     warmup_epochs: 3
+    init_from: null              # best.pth của run cùng kiến trúc để khởi tạo (thay cho pretrain), vd distill từ MobileNetV3 đã train
     distill:                     # teacher: thư mục run (config.yaml + best.pth) — null = không distill
       teacher: null              # vd models/arciris_ft (configs/embed/mnv3_distill_arciris.yaml)
       weight: 0.0                # loss = ArcFace + weight · (1 − cos(student, teacher))

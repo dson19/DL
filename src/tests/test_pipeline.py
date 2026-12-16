@@ -458,17 +458,15 @@ def pool_system(cfg, ids):
 
 
 def test_random_probe_khong_bao_gio_la_anh_gallery(cfg):
-    s = pool_system(cfg, ["S5003_L", "S5003_R", "S1005_L"])
+    s = pool_system(cfg, ["S5003_L", "S5003_R", "S5010_L"])          # repo DL: pool chỉ có Thousand
     gal = {Path(p).stem for p in s.src}
     import random
     rng = random.Random(0)
     for scope in ("any", "enrolled", "strangers"):
-        for ds in ("any", "thousand", "interval"):
+        for ds in ("any", "thousand"):
             for _ in range(60):
                 p = random_probe(s, scope, ds, rng)
-                if p is None:                                                      # S1005_L chỉ có 2 ảnh, cả 2 đã vào gallery
-                    assert (scope, ds) == ("enrolled", "interval")
-                    break
+                assert p is not None
                 assert Path(p).stem not in gal and p in set(eval_pool(s).path)
                 t = ground_truth(s, p)
                 assert t["enrolled"] == (scope == "enrolled") if scope != "any" else True
@@ -481,15 +479,15 @@ def test_random_probe_khong_bao_gio_la_anh_gallery(cfg):
 def test_random_probe_het_anh_tra_none(cfg):
     s = pool_system(cfg, ["S5003_L"])
     pool = eval_pool(s)
-    s.ids = s.ids  # gallery chỉ S5003_L; strangers + dataset interval vẫn còn
-    assert random_probe(s, "strangers", "interval") is not None
+    assert random_probe(s, "strangers", "thousand") is not None                    # gallery chỉ S5003_L, người lạ vẫn còn
+    assert random_probe(s, "any", "interval") is None and set(pool.dataset) == {"thousand"}   # pool không có Interval
     s.ids, s.src = [], []
     assert random_probe(s, "enrolled", "any") is None                              # gallery trống → không có "đã đăng ký"
     assert len(pool) > 0
 
 
 def test_nhan_that_dung(cfg):
-    s = pool_system(cfg, ["S5003_L", "S1005_R"])
+    s = pool_system(cfg, ["S5003_L", "S5010_R"])
     pool = eval_pool(s)
     gpath = s.src[0]                                                               # ảnh trong gallery
     t = ground_truth(s, gpath)
@@ -499,8 +497,6 @@ def test_nhan_that_dung(cfg):
     assert t["enrolled"] and not t["in_gallery"] and t["subject"] == "S5003" and t["eye"] == "L"
     t = ground_truth(s, pool[pool.class_id == "S5003_R"].path.iloc[0])             # mắt kia của người đã đăng ký = danh tính khác → người lạ
     assert not t["enrolled"] and t["subject"] == "S5003"
-    t = ground_truth(s, pool[pool.dataset == "interval"].path.iloc[0])
-    assert t["dataset"] == "interval"
     assert ground_truth(s, "/tmp/anh_tu_tai_len.jpg") is None and ground_truth(s, "") is None
     assert ground_truth(s, str(resolve(other)))["stem"] == Path(other).stem        # đường dẫn tuyệt đối vẫn tra được theo tên file
 

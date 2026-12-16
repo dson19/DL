@@ -25,7 +25,7 @@ Dockerfile         demo chạy CPU
 ```bash
 cd src
 pip install -r requirements.txt && pip install -e .
-bash scripts/download_weights.sh      # UNet++ segmentation + ArcIris fine-tune
+bash scripts/download_weights.sh      # UNet++ segmentation + ArcIris fine-tune + data/v2/metadata.csv (Google Drive, cần gdown)
 ```
 
 ## Dữ liệu

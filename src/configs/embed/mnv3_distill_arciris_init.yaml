@@ -1,0 +1,19 @@
+# Như mnv3_distill_arciris.yaml nhưng student khởi tạo từ MobileNetV3 đã train (input cố định, seed 42) thay cho ImageNet;
+# lr nhỏ hơn, 20 epoch, warmup 1 (như distill_mnv3_fromv2_v2cos của v2, nơi khởi tạo từ model đã train tốt hơn ImageNet)
+embedder:
+  backbone: mobilenetv3_large_100
+  output_stride: 32
+  pool: grid
+  cell_channels: 16
+  embed_dim: 512
+  augment:
+    circular_shift: 8
+  train:
+    init_from: runs/embed_fixed/mnv3_os32_grid_ch16_d512/best.pth
+    epochs: 20
+    lr: 5.0e-5
+    warmup_epochs: 1
+    head_init: teacher_class_mean
+    distill:
+      teacher: models/arciris_ft
+      weight: 10.0

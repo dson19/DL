@@ -463,11 +463,12 @@ class IrisSystem:
 # Nhãn thật + chọn ảnh thử (demo): ảnh test của Thousand + Interval, không bao giờ là ảnh đã nằm trong gallery
 # ---------------------------------------------------------------------------
 def eval_pool(system):
-    """Mọi ảnh split test (Thousand + Interval) trong metadata: path, stem, dataset, subject, eye, class_id. Cache trong system."""
+    """Mọi ảnh split test của Thousand trong metadata (repo DL chỉ dùng Thousand): path, stem, dataset, subject, eye, class_id.
+    Cache trong system."""
     if system._pool is None:
         from iris.eval.protocol import load_metadata, stem as stem_
         d = load_metadata(system.cfg)
-        d = d[d.split == "test"].sort_values("path").reset_index(drop=True)
+        d = d[(d.split == "test") & (d.dataset == "thousand")].sort_values("path").reset_index(drop=True)
         d["stem"] = d.path.map(stem_)
         system._pool = d
     return system._pool
