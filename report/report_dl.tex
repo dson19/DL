@@ -94,7 +94,7 @@ IrisCode (baseline) & 5.39 & 1.61 & 1.09 & 97.55 \\
 \end{tabularx}
 \end{table}
 \begin{itemize}
-  \item Hệ thống cuối giảm FNIR từ 5.39\% (IrisCode) xuống 1.54\%, tức khoảng 71\%; tỉ lệ cặp cùng mắt bị từ
+  \item ArcIris fine-tune giảm FNIR từ 5.39\% (IrisCode) xuống 1.54\%, tức khoảng 71\%; tỉ lệ cặp cùng mắt bị từ
         chối ở FAR $10^{-4}$ giảm khoảng 10 lần (5.55\% $\rightarrow$ 0.55\%).
   \item Yếu tố lớn nhất là embedder \textbf{pretrain trên ảnh mống mắt}: ArcIris chưa fine-tune đã có FNIR trên val
         thấp hơn MobileNetV3 tự train trên Thousand hơn 2 lần (2.51\% so với 5.96\%); fine-tune giảm tiếp xuống 1.09\%.
@@ -782,8 +782,8 @@ Có hai nguồn để ước lượng tỉ lệ này:
 %==============================================================================
 \Needspace{10\baselineskip}
 \subsection{Kết quả}
-Thousand test: 200 người (400 mắt), mỗi lần chia 50 người lạ, FTE 0\% (mọi mắt đều đăng ký được). Dòng in đậm là hệ
-thống cuối; MobileNetV3 và distill là seed 42. FNIR là FNIR @ FPIR 1\%, kèm $\pm$ độ lệch chuẩn qua 10 lần chia
+Thousand test: 200 người (400 mắt), mỗi lần chia 50 người lạ, FTE 0\% (mọi mắt đều đăng ký được). Dòng in đậm là ArcIris
+fine-tune (hệ thống cuối); MobileNetV3 và distill là seed 42. FNIR là FNIR @ FPIR 1\%, kèm $\pm$ độ lệch chuẩn qua 10 lần chia
 người lạ. Cột ``ngưỡng trên tập'' đặt ngưỡng ngay trên tập test (biết trước người lạ, không dùng được thực tế, chỉ
 để so khả năng phân tách); hai cột sau là ngưỡng dùng được thật, kèm FPIR thật đạt được (mục tiêu 1\%).
 \textbf{Cột ``hiệu chỉnh gallery'' là cách dùng khi triển khai.}
@@ -861,96 +861,84 @@ MobileNetV3 distill & 4.83 / 4.61 / 4.95 & $\mathbf{4.80\pm0.17}$ & \textbf{4.50
 %==============================================================================
 \section{Phân tích lỗi}
 %==============================================================================
-Phân tích lỗi của hệ thống cuối (ArcIris fine-tune) trên từng probe. Thiết lập khác phép đo FNIR @ FPIR ở
+Mục này xét từng probe của \textbf{ArcIris fine-tune}. Thiết lập khác phép đo FNIR @ FPIR ở
 Bảng~\ref{tab:openset}: \textbf{mọi người đều được đăng ký} (không tách người lạ), gallery 5 ảnh mỗi mắt, ngưỡng
-FPIR 1\% chọn trên chính tập đó. Mục đích là xem từng ảnh bị sai vì sao, nên mỗi probe được xếp vào đúng một loại:
+FPIR 1\% chọn trên chính tập đó. Mỗi probe sai được xếp vào đúng một loại:
 \begin{itemize}
-  \item \textbf{Trượt QC:} ảnh probe không qua kiểm tra chất lượng sau khi fit, bị từ chối trước khi tới embedder;
-  \item \textbf{Từ chối nhầm:} điểm cao nhất thuộc đúng người nhưng nằm dưới ngưỡng;
-  \item \textbf{Top-1 sai:} điểm cao nhất thuộc người khác; nếu điểm này vượt ngưỡng thì là \emph{nhận nhầm}.
+  \item \textbf{Trượt QC:} probe không qua kiểm tra chất lượng sau khi fit, bị từ chối trước khi tới embedder;
+  \item \textbf{Từ chối nhầm:} điểm cao nhất thuộc đúng người nhưng dưới ngưỡng;
+  \item \textbf{Top-1 sai:} điểm cao nhất thuộc người khác; nếu vượt ngưỡng thì là \emph{nhận nhầm}.
 \end{itemize}
 
-\Needspace{10\baselineskip}
-\subsection{Trên tập val}
-\label{sec:err_val}
 \begin{table}[H]
 \centering
-\caption{Phân loại lỗi của hệ thống cuối trên Thousand val và test (số probe)}
+\caption{Phân loại lỗi của ArcIris fine-tune trên Thousand val và test (số probe)}
 \label{tab:errors}
 \small
-\begin{tabularx}{\linewidth}{|L|c|c|}
+\begin{tabular}{|l|c|c|}
 \hline
  & Val (100 người) & Test (200 người) \\
 \hline
 Số probe & 1000 & 2000 \\
-\hline
-Ảnh gallery trượt QC (mắt không đăng ký được) & 0 (0) & 17 (0) \\
-\hline
-Probe trượt QC & 9 & 18 \\
-\hline
-Từ chối nhầm (top-1 đúng, dưới ngưỡng) & 6 & 11 \\
-\hline
-Top-1 sai, dưới ngưỡng (bị từ chối) & 0 & 2 \\
-\hline
-\textbf{Nhận nhầm} (top-1 sai, vượt ngưỡng) & \textbf{0} & \textbf{0} \\
-\hline
-Tổng lỗi & 15 (1.5\%) & 31 (1.55\%) \\
-\hline
 Ngưỡng chọn trên tập (cosine) & 0.356 & 0.380 \\
 \hline
-\end{tabularx}
+Probe trượt QC & 9 & 18 \\
+Từ chối nhầm (top-1 đúng, dưới ngưỡng) & 6 & 11 \\
+Top-1 sai, dưới ngưỡng (bị từ chối) & 0 & 2 \\
+\textbf{Nhận nhầm} (top-1 sai, vượt ngưỡng) & \textbf{0} & \textbf{0} \\
+\hline
+\textbf{Tổng lỗi} & \textbf{15 (1.50\%)} & \textbf{31 (1.55\%)} \\
+\hline
+Ảnh gallery trượt QC / FTE & 0 / 0\% & 17 / 0\% \\
+\hline
+\end{tabular}
 \end{table}
 
-Trên val, ngoài 9 ảnh trượt QC (của 2 người: S5640 7 ảnh, S5687 2 ảnh, phần lớn do mí che biên iris nên không đủ
-điểm biên mỗi bên), embedder chỉ sai \textbf{6/1000} probe (5 người). Cả 6 ca đều là \textbf{từ chối nhầm}: điểm cao
-nhất vẫn thuộc đúng người nhưng nằm dưới ngưỡng (cosine 0.246--0.355 so với ngưỡng 0.356). \textbf{Không có ca nào bị
-gán sang người khác}, kể cả ở dưới ngưỡng. Đây là kiểu lỗi ``an toàn'': người dùng phải quét lại, nhưng không ai bị
-nhận nhầm danh tính. Với ngưỡng hiệu chỉnh từ gallery (0.350) chỉ còn 4 ca.
+\Needspace{12\baselineskip}
+\subsection{Trên tập val}
+\label{sec:err_val}
+\begin{itemize}
+  \item \textbf{Trượt QC (9 ảnh):} của 2 người (S5640 7 ảnh, S5687 2 ảnh), phần lớn do mí che biên iris nên không
+        đủ điểm biên mỗi bên.
+  \item \textbf{Embedder sai 6 ảnh (5 người), đều là từ chối nhầm:} điểm cao nhất vẫn thuộc đúng người nhưng dưới
+        ngưỡng (cosine 0.246--0.355, ngưỡng 0.356). Không ca nào bị gán sang người khác, kể cả dưới ngưỡng: người
+        dùng phải quét lại, nhưng không ai bị nhận nhầm. Với ngưỡng hiệu chỉnh từ gallery (0.350) chỉ còn 4 ca.
+  \item \textbf{Cả 6 ca đều đeo kính} (Hình~\ref{fig:error_demo}): vệt phản xạ đèn trên mắt kính đè lên iris, gọng
+        che một phần vành iris, mắt kính làm mờ vân. Phần lớn ảnh gallery của các mắt này không đeo kính; riêng
+        S5484L08 gallery cũng đeo kính nhưng vệt phản xạ nằm ở chỗ khác.
+\end{itemize}
 
-\textbf{Cả 6 ca đều là ảnh đeo kính} (Hình~\ref{fig:error_demo}): vệt phản xạ đèn trên mắt kính đè lên iris, gọng
-kính che một phần vành iris, và mắt kính làm mờ vân. Ở phần lớn các ca, ảnh gallery của mắt đó không đeo kính, nên
-điều kiện chụp giữa probe và gallery khác nhau nhiều; ở ca S5484L08, gallery cũng đeo kính nhưng vệt phản xạ nằm ở
-chỗ khác trên iris.
-
-\begin{figure}[!htbp]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{error_demo.pdf}
-\caption[Lỗi của hệ thống cuối trên Thousand val]{Lỗi của hệ thống cuối (ArcIris fine-tune) trên Thousand val, mỗi người một ca.
-Trái: ảnh probe (sau CLAHE); giữa: kết quả của hệ thống; phải: ảnh gallery đúng người giống nhất (ground truth). Mọi
-ca đều bị từ chối dù điểm cao nhất thuộc đúng người, và đều là ảnh đeo kính.}
+\includegraphics[width=0.72\linewidth]{error_demo.pdf}
+\caption[Lỗi của ArcIris fine-tune trên Thousand val]{Lỗi của ArcIris fine-tune trên Thousand val, mỗi người một ca. Trái: probe (sau
+CLAHE); giữa: kết quả; phải: ảnh gallery đúng người giống nhất. Mọi ca đều bị từ chối dù điểm cao nhất thuộc đúng
+người, và đều đeo kính.}
 \label{fig:error_demo}
 \end{figure}
 
-\Needspace{10\baselineskip}
+\Needspace{12\baselineskip}
 \subsection{Trên tập test}
 \label{sec:err_test}
-Trên test (Bảng~\ref{tab:errors}), embedder sai 13/2000 probe (11 người): 11 ca từ chối nhầm (cosine 0.238--0.378 so
-với ngưỡng 0.380) và 2 ca top-1 thuộc người khác nhưng điểm thấp (0.287 và 0.312) nên vẫn bị từ chối. Như trên val,
-\textbf{không có ca nào bị nhận nhầm sang người khác}. Với ngưỡng hiệu chỉnh từ gallery (0.385), số từ chối nhầm
-tăng lên 13 (thêm 2 ảnh của S5203), 2 ca top-1 sai không đổi.
 \begin{itemize}
-  \item \textbf{Kính vẫn là nguyên nhân chính:} 12/13 ca là ảnh đeo kính (Hình~\ref{fig:error_demo_test}). Người
-        S5747 có 2 ca với điểm thấp nhất (0.238, 0.260): vừa đeo kính vừa sụp mí che gần nửa iris. Ca duy nhất không
-        đeo kính là S5811R09, top-1 rơi vào người khác với điểm 0.287, thấp hơn ngưỡng nhiều.
-  \item \textbf{Ảnh trượt QC:} 35 ảnh (18 probe, 17 gallery; mắt nào cũng còn ít nhất một ảnh gallery nên FTE vẫn
-        0\%). Lý do: không đủ điểm biên iris mỗi bên 21 ảnh, spill 11, lệch tâm 2, vùng dùng được dưới 0.4 là 1.
-        Phần lớn là \textbf{mí che biên iris hoặc mắt hẹp}; riêng S5747 (sụp mí nặng) chiếm 12 ảnh, và một số ảnh
-        trượt QC cũng là ảnh đeo kính.
+  \item \textbf{Trượt QC (18 probe, 17 gallery):} mắt nào cũng còn ít nhất một ảnh gallery nên FTE vẫn 0\%. Trong 35
+        ảnh: không đủ điểm biên iris mỗi bên 21, spill 11, lệch tâm 2, vùng dùng được dưới 0.4 là 1. Phần lớn là
+        \textbf{mí che biên iris hoặc mắt hẹp}; riêng S5747 (sụp mí nặng) chiếm 12 ảnh.
+  \item \textbf{Embedder sai 13 ảnh (11 người):} 11 từ chối nhầm (cosine 0.238--0.378, ngưỡng 0.380) và 2 ca top-1
+        thuộc người khác nhưng điểm thấp (0.287, 0.312) nên vẫn bị từ chối. Không ca nào bị nhận nhầm. Với ngưỡng
+        hiệu chỉnh từ gallery (0.385), từ chối nhầm tăng lên 13 (thêm 2 ảnh của S5203).
+  \item \textbf{12/13 ca đeo kính} (Hình~\ref{fig:error_demo_test}). S5747 có 2 ca điểm thấp nhất (0.238, 0.260): vừa
+        đeo kính vừa sụp mí che gần nửa iris. Ca duy nhất không đeo kính là S5811R09.
 \end{itemize}
 
-\begin{figure}[!htbp]
+\begin{figure}[H]
 \centering
-\includegraphics[width=0.85\linewidth]{error_demo_test.pdf}
-\caption[Lỗi của hệ thống cuối trên Thousand test]{Lỗi của hệ thống cuối (ArcIris fine-tune) trên Thousand test. Hai hàng đầu: 2 ca top-1
-thuộc người khác nhưng điểm dưới ngưỡng nên bị từ chối; các hàng sau: từ chối nhầm có điểm thấp nhất, mỗi người một ca.
-Bố cục như Hình~\ref{fig:error_demo}.}
+\includegraphics[width=0.72\linewidth]{error_demo_test.pdf}
+\caption[Lỗi của ArcIris fine-tune trên Thousand test]{Lỗi của ArcIris fine-tune trên Thousand test. Hai hàng đầu: top-1 thuộc người khác
+nhưng dưới ngưỡng nên bị từ chối; các hàng sau: từ chối nhầm có điểm thấp nhất, mỗi người một ca. Bố cục như
+Hình~\ref{fig:error_demo}.}
 \label{fig:error_demo_test}
 \end{figure}
-
-\paragraph{Nhận xét chung.} Trên cả val và test, \textbf{khoảng 0.9 điểm lỗi đến từ ảnh trượt QC} (9/1000 và
-18/2000), tức nhiều hơn phần lỗi của embedder (0.6 và 0.65 điểm). Vì ảnh trượt QC được tính là bị từ chối, cải thiện
-segmentation và fit trên ảnh khó (mí che nhiều, mắt hẹp, kính) có thể giảm FNIR nhiều hơn cải thiện embedder. Phần
-lỗi của embedder gần như toàn bộ là ảnh đeo kính, và hệ thống không nhận nhầm ai sang người khác.
 
 \Needspace{14\baselineskip}
 %==============================================================================
@@ -964,7 +952,7 @@ lỗi của embedder gần như toàn bộ là ảnh đeo kính, và hệ thốn
   \item \textbf{Tập val và test nhỏ:} 100 và 200 người, nên dao động giữa các seed của MobileNetV3
         ($\pm1.2$ điểm FNIR trên val) lớn hơn nhiều chênh lệch trong ablation, và FNIR trên test dao động khoảng
         $\pm0.3$--$1.2$ điểm giữa các lần chia người lạ.
-  \item \textbf{Kính là điểm yếu chính của embedder}, chiếm 6/6 lỗi trên val và 12/13 lỗi trên test của hệ thống cuối.
+  \item \textbf{Kính là điểm yếu chính của embedder}, chiếm 6/6 lỗi trên val và 12/13 lỗi trên test của ArcIris fine-tune.
   \item \textbf{Segmentation và QC trên ảnh khó:} ảnh mí che nhiều hoặc mắt hẹp bị loại ở QC, chiếm khoảng 0.9 điểm
         FNIR, nhiều hơn phần lỗi của embedder.
   \item \textbf{ArcIris nặng:} 85.9M tham số, khoảng 164\,ms mỗi ảnh trên CPU, so với 6\,ms của MobileNetV3; cần đo
@@ -1006,7 +994,7 @@ Nguyễn Đức Anh & Backbone ResNet34 cho embedder (cùng các cấu hình abl
 Báo cáo đã xây dựng một hệ thống nhận dạng mống mắt tập mở hoàn chỉnh trên ảnh hồng ngoại gần, đi từ ảnh mắt
 đến quyết định nhận dạng qua năm bước: tiền xử lý, segmentation, normalize, trích đặc trưng và so khớp.
 
-Trên Thousand test, hệ thống cuối chỉ từ chối nhầm \textbf{1.54\%} người đã đăng ký khi tỉ lệ người lạ bị nhận
+Trên Thousand test, ArcIris fine-tune chỉ từ chối nhầm \textbf{1.54\%} người đã đăng ký khi tỉ lệ người lạ bị nhận
 nhầm được giữ quanh 1\%, so với 5.39\% của IrisCode baseline; ở chế độ 1:1, EER chỉ còn 0.15\%.
 
 Ba lựa chọn đóng góp nhiều nhất vào kết quả này:
