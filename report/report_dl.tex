@@ -470,6 +470,24 @@ $64\times512$, vùng đỏ là noise. Trục ngang là góc $\theta$, trục d�
 
 \Needspace{14\baselineskip}
 %==============================================================================
+\section{Baseline: IrisCode}
+\label{sec:iriscode}
+%==============================================================================
+IrisCode là phương pháp kinh điển của Daugman, không cần train, được dùng làm baseline: lọc log-Gabor theo chiều
+góc trên dải $64\times256$ (bước sóng 24, $\sigma/f = 0.5$), mã hoá mỗi điểm bằng 2 bit pha, so khớp bằng khoảng
+cách Hamming (HD) trên các bit không bị noise che, thử dịch $\pm10$ cột ($\approx\pm14^\circ$) để bù xoay đầu. Số
+bit so được $n$ (giao hai mask, ở phép dịch tốt nhất) khác nhau giữa các cặp, nên HD được chuẩn hoá theo Daugman
+trước khi dùng làm điểm:
+\[
+\text{điểm}_\text{IrisCode} = 1 - \Big(0.5 - (0.5 - \text{HD})\sqrt{n / n_\text{ref}}\Big),
+\]
+với $n_\text{ref} = 20\,864$ bit (trung vị trên val). Cặp so được ít bit (mí che nhiều) bị kéo về 0.5 — mức
+``ngẫu nhiên'' — để không ăn may ra điểm tốt.
+
+Kết quả của IrisCode (Bảng~\ref{tab:openset}) là mốc để so với các embedder ở mục sau.
+
+\Needspace{14\baselineskip}
+%==============================================================================
 \section{Trích đặc trưng (embedder)}
 %==============================================================================
 Mục này chia làm hai phần. \textbf{Phần 1} là các embedder khởi tạo từ ImageNet (MobileNetV3, ResNet34): kiến trúc
@@ -724,20 +742,9 @@ phần Nhận xét); FRR @ $10^{-4}$ là FRR @ FAR $10^{-4}$. CPU: thời gian e
 \subsection{Điểm so khớp}
 Điểm giữa hai ảnh là \textbf{cosine} giữa hai embedding (đã chuẩn hoá L2), trong khoảng $[-1, 1]$; cùng một mắt cho
 điểm cao, hai mắt khác nhau cho điểm quanh 0. Không dịch cột khi so khớp: augment dịch vòng lúc train đã giúp
-embedding chịu được xoay đầu nhỏ, và thử dịch $\pm8$, $\pm16$ cột khi so khớp không cải thiện trên val.
-
-\Needspace{10\baselineskip}
-\subsection{Baseline: IrisCode}
-IrisCode là phương pháp kinh điển của Daugman, không cần train, được dùng làm baseline: lọc log-Gabor theo chiều
-góc trên dải $64\times256$ (bước sóng 24, $\sigma/f = 0.5$), mã hoá mỗi điểm bằng 2 bit pha, so khớp bằng khoảng
-cách Hamming (HD) trên các bit không bị noise che, thử dịch $\pm10$ cột ($\approx\pm14^\circ$) để bù xoay đầu. Số
-bit so được $n$ (giao hai mask, ở phép dịch tốt nhất) khác nhau giữa các cặp, nên HD được chuẩn hoá theo Daugman
-trước khi dùng làm điểm:
-\[
-\text{điểm}_\text{IrisCode} = 1 - \Big(0.5 - (0.5 - \text{HD})\sqrt{n / n_\text{ref}}\Big),
-\]
-với $n_\text{ref} = 20\,864$ bit (trung vị trên val). Cặp so được ít bit (mí che nhiều) bị kéo về 0.5 — mức
-``ngẫu nhiên'' — để không ăn may ra điểm tốt.
+embedding chịu được xoay đầu nhỏ, và thử dịch $\pm8$, $\pm16$ cột khi so khớp không cải thiện trên val. IrisCode
+dùng điểm từ khoảng cách Hamming đã chuẩn hoá (mục~\ref{sec:iriscode}); cách chọn ngưỡng dưới đây áp dụng như nhau cho
+mọi phương pháp.
 
 \Needspace{10\baselineskip}
 \subsection{Chọn ngưỡng}
